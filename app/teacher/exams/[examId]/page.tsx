@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label"
 import { ArrowLeft, Plus, Edit, Trash2, Save } from "lucide-react"
 import Link from "next/link"
 import type { Exam, Question, Folder } from "@/lib/types"
+import { getGoogleDriveImagePreview } from "@/lib/google-drive-image"
 
 export default function TeacherExamEditPage({ params }: { params: Promise<{ examId: string }> }) {
   const { examId } = use(params)
@@ -29,8 +30,10 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
   const [questionDialogOpen, setQuestionDialogOpen] = useState(false)
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
 
+  const [questionInputType, setQuestionInputType] = useState<"text" | "image">("text")
   const [newQuestion, setNewQuestion] = useState({
     question: "",
+    image_drive_url: "",
     option_a: "",
     option_b: "",
     option_c: "",
@@ -93,15 +96,23 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
   }
 
   const handleAddQuestion = async () => {
-    if (!newQuestion.question.trim()) return
+    const imageId = getGoogleDriveImagePreview(newQuestion.image_drive_url)
+    if (questionInputType === "text" && !newQuestion.question.trim()) return
+    if (questionInputType === "image" && !imageId) return
 
+    const questionPayload = {
+      ...newQuestion,
+      question: questionInputType === "text" ? newQuestion.question.trim() : "",
+      image_drive_url: questionInputType === "image" ? newQuestion.image_drive_url.trim() : null,
+    }
     const supabase = createClient()
 
     if (editingQuestion) {
       await supabase
         .from("questions")
         .update({
-          question: newQuestion.question,
+          question: questionPayload.question,
+          image_drive_url: questionPayload.image_drive_url,
           option_a: newQuestion.option_a,
           option_b: newQuestion.option_b,
           option_c: newQuestion.option_c,
@@ -112,7 +123,7 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
     } else {
       await supabase.from("questions").insert({
         exam_id: examId,
-        ...newQuestion,
+        ...questionPayload,
       })
     }
 
@@ -122,8 +133,10 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
 
   const handleEditQuestion = (question: Question) => {
     setEditingQuestion(question)
+    setQuestionInputType(question.image_drive_url ? "image" : "text")
     setNewQuestion({
       question: question.question,
+      image_drive_url: question.image_drive_url || "",
       option_a: question.option_a,
       option_b: question.option_b,
       option_c: question.option_c,
@@ -142,8 +155,10 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
   }
 
   const resetQuestionForm = () => {
+    setQuestionInputType("text")
     setNewQuestion({
       question: "",
+      image_drive_url: "",
       option_a: "",
       option_b: "",
       option_c: "",
@@ -288,13 +303,45 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
                 </DialogHeader>
                 <div className="space-y-4 py-4">
                   <Field>
-                    <FieldLabel>Question</FieldLabel>
-                    <Textarea
-                      value={newQuestion.question}
-                      onChange={(e) => setNewQuestion({ ...newQuestion, question: e.target.value })}
-                      placeholder="Enter the question"
-                      rows={3}
-                    />
+                    <FieldLabel>Question format</FieldLabel>
+                    <Select value={questionInputType} onValueChange={(value) => setQuestionInputType(value as "text" | "image")}>
+                      <SelectTrigger aria-label="Question format">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="text">Text question</SelectItem>
+                        <SelectItem value="image">Google Drive image</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {questionInputType === "text" ? (
+                      <Textarea
+                        value={newQuestion.question}
+                        onChange={(e) => setNewQuestion({ ...newQuestion, question: e.target.value })}
+                        placeholder="Enter the question"
+                        rows={3}
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        <Input
+                          type="url"
+                          value={newQuestion.image_drive_url}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, image_drive_url: e.target.value })}
+                          placeholder="Paste a Google Drive image link"
+                          aria-label="Google Drive image link"
+                        />
+                        <p className="text-sm text-muted-foreground">Make sure the image is shared so anyone with the link can view it.</p>
+                        {newQuestion.image_drive_url && !getGoogleDriveImagePreview(newQuestion.image_drive_url) && (
+                          <p className="text-sm text-destructive">Enter a valid Google Drive file link.</p>
+                        )}
+                        {getGoogleDriveImagePreview(newQuestion.image_drive_url) && (
+                          <img
+                            src={getGoogleDriveImagePreview(newQuestion.image_drive_url)!}
+                            alt="Question image preview"
+                            className="max-h-48 max-w-full rounded-md border object-contain"
+                          />
+                        )}
+                      </div>
+                    )}
                   </Field>
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field>

@@ -25,6 +25,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Plus, Trash2, ArrowLeft, Edit2 } from "lucide-react";
 import type { Exam, Question } from "@/lib/types";
+import { getGoogleDriveImagePreview } from "@/lib/google-drive-image";
 
 export default function QuestionsPage({ params }: { params: Promise<{ examId: string }> }) {
   const { examId } = use(params);
@@ -36,8 +37,10 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [formLoading, setFormLoading] = useState(false);
 
+  const [questionInputType, setQuestionInputType] = useState<"text" | "image">("text");
   const [formData, setFormData] = useState({
     question: "",
+    image_drive_url: "",
     option_a: "",
     option_b: "",
     option_c: "",
@@ -63,8 +66,10 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
   }, [fetchData]);
 
   const resetForm = () => {
+    setQuestionInputType("text");
     setFormData({
       question: "",
+      image_drive_url: "",
       option_a: "",
       option_b: "",
       option_c: "",
@@ -76,12 +81,21 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const imagePreview = getGoogleDriveImagePreview(formData.image_drive_url);
+    if (questionInputType === "text" && !formData.question.trim()) return;
+    if (questionInputType === "image" && !imagePreview) return;
+
     setFormLoading(true);
+    const questionData = {
+      ...formData,
+      question: questionInputType === "text" ? formData.question.trim() : "",
+      image_drive_url: questionInputType === "image" ? formData.image_drive_url.trim() : null,
+    };
 
     if (editingQuestion) {
       const { error } = await supabase
         .from("questions")
-        .update(formData)
+        .update(questionData)
         .eq("id", editingQuestion.id);
       if (!error) {
         resetForm();
@@ -90,7 +104,7 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
       }
     } else {
       const { error } = await supabase.from("questions").insert({
-        ...formData,
+        ...questionData,
         exam_id: examId,
       });
       if (!error) {
@@ -104,8 +118,10 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
 
   const handleEdit = (question: Question) => {
     setEditingQuestion(question);
+    setQuestionInputType(question.image_drive_url ? "image" : "text");
     setFormData({
       question: question.question,
+      image_drive_url: question.image_drive_url || "",
       option_a: question.option_a,
       option_b: question.option_b,
       option_c: question.option_c,
@@ -160,14 +176,46 @@ export default function QuestionsPage({ params }: { params: Promise<{ examId: st
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 mt-4">
               <Field>
-                <FieldLabel>Question</FieldLabel>
-                <Textarea
-                  value={formData.question}
-                  onChange={(e) => setFormData({ ...formData, question: e.target.value })}
-                  placeholder="Enter your question"
-                  rows={3}
-                  required
-                />
+                <FieldLabel>Question format</FieldLabel>
+                <Select value={questionInputType} onValueChange={(value) => setQuestionInputType(value as "text" | "image")}>
+                  <SelectTrigger aria-label="Question format">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="text">Text question</SelectItem>
+                    <SelectItem value="image">Google Drive image</SelectItem>
+                  </SelectContent>
+                </Select>
+                {questionInputType === "text" ? (
+                  <Textarea
+                    value={formData.question}
+                    onChange={(e) => setFormData({ ...formData, question: e.target.value })}
+                    placeholder="Enter your question"
+                    rows={3}
+                    required
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    <Input
+                      type="url"
+                      value={formData.image_drive_url}
+                      onChange={(e) => setFormData({ ...formData, image_drive_url: e.target.value })}
+                      placeholder="Paste a Google Drive image link"
+                      aria-label="Google Drive image link"
+                    />
+                    <p className="text-sm text-muted-foreground">Make sure the image is shared so anyone with the link can view it.</p>
+                    {formData.image_drive_url && !getGoogleDriveImagePreview(formData.image_drive_url) && (
+                      <p className="text-sm text-destructive">Enter a valid Google Drive file link.</p>
+                    )}
+                    {getGoogleDriveImagePreview(formData.image_drive_url) && (
+                      <img
+                        src={getGoogleDriveImagePreview(formData.image_drive_url)!}
+                        alt="Question image preview"
+                        className="max-h-48 max-w-full rounded-md border object-contain"
+                      />
+                    )}
+                  </div>
+                )}
               </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field>
