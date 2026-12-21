@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { Exam, Question, ExamResult } from "@/lib/types";
+import { getGoogleDriveImagePreview } from "@/lib/google-drive-image";
 
 type ExamState = "intro" | "taking" | "result";
 
@@ -596,8 +597,17 @@ export default function ExamTakingPage() {
 
       {/* Question */}
       <Card className="bg-white shadow-sm mb-6">
-        <CardHeader>
-          <CardTitle className="text-lg">{currentQuestion.question}</CardTitle>
+        <CardHeader className="space-y-4">
+          {currentQuestion.question && (
+            <CardTitle className="text-lg">{currentQuestion.question}</CardTitle>
+          )}
+          {currentQuestion.image_drive_url && getGoogleDriveImagePreview(currentQuestion.image_drive_url) && (
+            <img
+              src={getGoogleDriveImagePreview(currentQuestion.image_drive_url)!}
+              alt={currentQuestion.question || "Exam question image"}
+              className="max-h-[28rem] w-full rounded-md border object-contain"
+            />
+          )}
         </CardHeader>
         <CardContent className="space-y-3">
           {currentQuestion.shuffledOptions.map((option, index) => {

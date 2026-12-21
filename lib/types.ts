@@ -91,6 +91,7 @@ export interface Question {
   option_c: string;
   option_d: string;
   correct_answer: "A" | "B" | "C" | "D";
+  image_drive_url?: string | null;
   created_at: string;
 }
 
