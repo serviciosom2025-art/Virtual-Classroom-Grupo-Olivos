@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ChevronRight, Folder, FolderOpen, FileVideo, FileText, Presentation, Lock, CheckCircle, PlayCircle } from "lucide-react";
 import type { Folder as FolderType, FileItem } from "@/lib/types";
+import { sortFolders } from "@/lib/folder-sort";
 
 interface FolderTreeProps {
   folders: FolderType[];
@@ -32,10 +33,7 @@ export function FolderTree({
 }: FolderTreeProps) {
   // Build folder hierarchy
   const buildTree = (parentId: string | null): FolderType[] => {
-    return folders
-      .filter((f) => f.parent_id === parentId)
-      .sort((a, b) => (a.position || 0) - (b.position || 0))
-      .map((folder) => ({
+    return sortFolders(folders.filter((f) => f.parent_id === parentId)).map((folder) => ({
         ...folder,
         children: buildTree(folder.id),
         files: files
