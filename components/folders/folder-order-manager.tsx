@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Folder } from "@/lib/types";
+import { sortFolders } from "@/lib/folder-sort";
 
 interface FolderOrderManagerProps {
   open: boolean;
@@ -20,7 +21,7 @@ export function FolderOrderManager({ open, onOpenChange, folders, onSave }: Fold
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setOrderedFolders([...folders].sort((a, b) => (a.position || 0) - (b.position || 0)));
+    setOrderedFolders(sortFolders(folders));
   }, [folders, open]);
 
   const moveFolder = (from: number, to: number) => {

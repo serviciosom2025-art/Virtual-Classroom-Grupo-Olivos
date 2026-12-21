@@ -15,6 +15,7 @@ import { FolderPermissionsDialog } from "@/components/folders/folder-permissions
 import { TeacherPermissionsDialog } from "@/components/folders/teacher-permissions-dialog"
 import { FileOrderManager } from "@/components/folders/file-order-manager"
 import { FolderOrderManager } from "@/components/folders/folder-order-manager"
+import { sortFolders } from "@/lib/folder-sort"
 import type { Folder as FolderType, FileItem } from "@/lib/types"
 
 interface FolderWithChildren extends FolderType {
@@ -211,7 +212,12 @@ export default function TeacherContentPage() {
       }
     })
 
-    return rootFolders
+    const sortFolderTree = (folder: FolderWithChildren): FolderWithChildren => ({
+      ...folder,
+      children: sortFolders(folder.children).map(sortFolderTree),
+    })
+
+    return sortFolders(rootFolders).map(sortFolderTree)
   }
 
   const toggleFolder = (folderId: string) => {
