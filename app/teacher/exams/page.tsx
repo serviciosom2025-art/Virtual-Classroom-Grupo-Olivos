@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
@@ -28,6 +28,7 @@ export default function TeacherExamsPage() {
   const [folders, setFolders] = useState<Folder[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [folderError, setFolderError] = useState("")
   const [permissionsDialogOpen, setPermissionsDialogOpen] = useState(false)
   const [selectedExamForPermissions, setSelectedExamForPermissions] = useState<ExamWithDetails | null>(null)
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
@@ -88,11 +89,15 @@ export default function TeacherExamsPage() {
 
   const handleCreateExam = async () => {
     if (!newExam.title.trim()) return
+    if (!newExam.folder_id) {
+      setFolderError("Select a folder")
+      return
+    }
 
+    setFolderError("")
     const supabase = createClient()
     const { error } = await supabase.from("exams").insert({
       ...newExam,
-      folder_id: newExam.folder_id || null,
       created_by: user!.id,
     })
 
@@ -130,6 +135,10 @@ export default function TeacherExamsPage() {
 
   const handleDuplicateExam = async (exam: ExamWithDetails) => {
     if (!user) return
+    if (!exam.folder_id) {
+      alert("Select a folder for this exam before duplicating it.")
+      return
+    }
     const supabase = createClient()
 
     // Get questions for this exam
@@ -209,7 +218,10 @@ export default function TeacherExamsPage() {
           <h1 className="text-3xl font-bold tracking-tight">Exams</h1>
           <p className="text-muted-foreground">Create and manage your exams</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={dialogOpen} onOpenChange={(open) => {
+          setDialogOpen(open)
+          if (!open) setFolderError("")
+        }}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
@@ -238,17 +250,19 @@ export default function TeacherExamsPage() {
                   placeholder="Brief description"
                 />
               </Field>
-              <Field>
-                <FieldLabel>Folder (Optional)</FieldLabel>
+              <Field data-invalid={!!folderError}>
+                <FieldLabel>Folder</FieldLabel>
                 <Select
-                  value={newExam.folder_id || "none"}
-                  onValueChange={(v) => setNewExam({ ...newExam, folder_id: v === "none" ? "" : v })}
+                  value={newExam.folder_id}
+                  onValueChange={(v) => {
+                    setNewExam({ ...newExam, folder_id: v })
+                    setFolderError("")
+                  }}
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select folder" />
+                  <SelectTrigger aria-invalid={!!folderError} aria-describedby={folderError ? "create-exam-folder-error" : undefined}>
+                    <SelectValue placeholder="Select a folder" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No folder</SelectItem>
                     {folders.map((f) => (
                       <SelectItem key={f.id} value={f.id}>
                         {f.name}
@@ -256,6 +270,10 @@ export default function TeacherExamsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {folders.length === 0 && (
+                  <FieldDescription>No folders available. Create a folder in Course Materials first.</FieldDescription>
+                )}
+                {folderError && <FieldError id="create-exam-folder-error">{folderError}</FieldError>}
               </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field>

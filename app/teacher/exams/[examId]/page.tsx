@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -27,6 +27,7 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
   const [folders, setFolders] = useState<Folder[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [folderError, setFolderError] = useState("")
   const [questionDialogOpen, setQuestionDialogOpen] = useState(false)
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
 
@@ -73,7 +74,12 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
 
   const handleSaveExam = async () => {
     if (!exam) return
+    if (!exam.folder_id) {
+      setFolderError("Select a folder")
+      return
+    }
 
+    setFolderError("")
     setSaving(true)
     const supabase = createClient()
 
@@ -214,17 +220,19 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
                 onChange={(e) => setExam({ ...exam, title: e.target.value })}
               />
             </Field>
-            <Field>
+            <Field data-invalid={!!folderError}>
               <FieldLabel>Folder</FieldLabel>
               <Select
-                value={exam.folder_id || "none"}
-                onValueChange={(v) => setExam({ ...exam, folder_id: v === "none" ? null : v })}
+                value={exam.folder_id || ""}
+                onValueChange={(v) => {
+                  setExam({ ...exam, folder_id: v })
+                  setFolderError("")
+                }}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select folder" />
+                <SelectTrigger aria-invalid={!!folderError} aria-describedby={folderError ? "exam-folder-error" : undefined}>
+                  <SelectValue placeholder="Select a folder" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No folder</SelectItem>
                   {folders.map((f) => (
                     <SelectItem key={f.id} value={f.id}>
                       {f.name}
@@ -232,6 +240,10 @@ export default function TeacherExamEditPage({ params }: { params: Promise<{ exam
                   ))}
                 </SelectContent>
               </Select>
+              {folders.length === 0 && (
+                <FieldDescription>No folders available. Create a folder in Course Materials first.</FieldDescription>
+              )}
+              {folderError && <FieldError id="exam-folder-error">{folderError}</FieldError>}
             </Field>
           </div>
           <Field>
