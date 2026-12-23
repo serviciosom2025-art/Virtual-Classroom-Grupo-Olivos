@@ -1,7 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { flushSync } from "react-dom"
 import { createClient } from "@/lib/supabase/client"
+import { ExamResultPdfContent } from "@/components/reports/exam-result-pdf-content"
+import { buildExamResultPdfFilename, downloadExamResultPdf } from "@/lib/exam-result-pdf"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -9,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Search, Users, BookOpen, Award, TrendingUp, Eye, CheckCircle, XCircle, FileText, FolderOpen, ChevronDown } from "lucide-react"
+import { Search, Users, BookOpen, Award, TrendingUp, Eye, Download, CheckCircle, XCircle, FileText, FolderOpen, ChevronDown } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Profile } from "@/lib/types"
 
@@ -86,6 +89,10 @@ export default function AdminReportsPage() {
   const [selectedAttempt, setSelectedAttempt] = useState<ExamAttemptWithDetails | null>(null)
   const [questionDetails, setQuestionDetails] = useState<QuestionDetail[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
+  const [downloadingAttemptId, setDownloadingAttemptId] = useState<string | null>(null)
+  const [pdfAttempt, setPdfAttempt] = useState<ExamAttemptWithDetails | null>(null)
+  const [pdfQuestions, setPdfQuestions] = useState<QuestionDetail[]>([])
+  const pdfRef = useRef<HTMLDivElement>(null)
   const [selectedStudent, setSelectedStudent] = useState<StudentProgressReport | null>(null)
   const [completedLessonsList, setCompletedLessonsList] = useState<CompletedLesson[]>([])
   const [loadingLessons, setLoadingLessons] = useState(false)
@@ -369,12 +376,9 @@ export default function AdminReportsPage() {
     setLoadingLessons(false)
   }
 
-  async function viewAttemptDetails(attempt: ExamAttemptWithDetails) {
-    setSelectedAttempt(attempt)
-    setLoadingDetails(true)
-
+  async function loadQuestionDetails(attempt: ExamAttemptWithDetails) {
     const supabase = createClient()
-    
+
     // Load questions for this exam
     const { data: questions } = await supabase
       .from("questions")
@@ -383,7 +387,7 @@ export default function AdminReportsPage() {
       .order("created_at")
 
     // Map questions with student answers
-    const details: QuestionDetail[] = (questions || []).map(q => {
+    return (questions || []).map(q => {
       const studentAnswer = attempt.answers[q.id] || ""
       // Determine which option the student selected
       let selectedOption = ""
@@ -391,7 +395,7 @@ export default function AdminReportsPage() {
       else if (studentAnswer === q.option_b) selectedOption = "B"
       else if (studentAnswer === q.option_c) selectedOption = "C"
       else if (studentAnswer === q.option_d) selectedOption = "D"
-      
+
       return {
         id: q.id,
         question: q.question,
@@ -404,9 +408,44 @@ export default function AdminReportsPage() {
         is_correct: selectedOption === q.correct_answer,
       }
     })
+  }
+
+  async function viewAttemptDetails(attempt: ExamAttemptWithDetails) {
+    setSelectedAttempt(attempt)
+    setLoadingDetails(true)
+
+    const details = await loadQuestionDetails(attempt)
 
     setQuestionDetails(details)
     setLoadingDetails(false)
+  }
+
+  async function downloadAttemptPdf(attempt: ExamAttemptWithDetails) {
+    if (downloadingAttemptId) return
+    setDownloadingAttemptId(attempt.id)
+
+    try {
+      const details = await loadQuestionDetails(attempt)
+
+      flushSync(() => {
+        setPdfAttempt(attempt)
+        setPdfQuestions(details)
+      })
+
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+      await document.fonts.ready
+
+      if (!pdfRef.current) return
+      await downloadExamResultPdf(pdfRef.current, buildExamResultPdfFilename(attempt))
+    } catch (error) {
+      console.error("Error downloading exam result PDF:", error)
+    } finally {
+      setDownloadingAttemptId(null)
+      setPdfAttempt(null)
+      setPdfQuestions([])
+    }
   }
 
   // Helper function to get all descendant folder IDs
@@ -693,14 +732,29 @@ export default function AdminReportsPage() {
                           {new Date(attempt.completed_at).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => viewAttemptDetails(attempt)}
-                          >
-                            <Eye className="h-4 w-4 mr-1" />
-                            View
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => viewAttemptDetails(attempt)}
+                            >
+                              <Eye className="h-4 w-4 mr-1" />
+                              View
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => downloadAttemptPdf(attempt)}
+                              disabled={!!downloadingAttemptId}
+                            >
+                              {downloadingAttemptId === attempt.id ? (
+                                <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mr-1"></span>
+                              ) : (
+                                <Download className="h-4 w-4 mr-1" />
+                              )}
+                              Download PDF
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     )
@@ -832,6 +886,17 @@ export default function AdminReportsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {pdfAttempt && (
+        <div
+          ref={pdfRef}
+          aria-hidden="true"
+          className="bg-background text-foreground pointer-events-none fixed top-0 grid gap-4 rounded-lg border p-6 text-left"
+          style={{ left: "-10000px", width: "512px" }}
+        >
+          <ExamResultPdfContent attempt={pdfAttempt} questions={pdfQuestions} />
+        </div>
+      )}
     </div>
   )
 }
