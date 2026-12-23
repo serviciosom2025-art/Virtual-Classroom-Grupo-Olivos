@@ -87,6 +87,7 @@ interface ExamAttemptWithDetails {
   student_name: string;
   student_email: string;
   exam_title: string;
+  exam_folder_id: string | null;
 }
 
 interface QuestionDetail {
@@ -136,7 +137,7 @@ export default function TeacherReportsPage() {
       ] = await Promise.all([
         supabase.from("profiles").select("id, full_name, email", { count: "exact" }).eq("role", "student"),
         supabase.from("files").select("id, name, folder_id", { count: "exact" }),
-        supabase.from("exams").select("id, title", { count: "exact" }),
+        supabase.from("exams").select("id, title, folder_id", { count: "exact" }),
         supabase.from("student_progress").select("*").eq("status", "completed"),
         supabase.from("exam_results").select("*"),
         supabase.from("exam_attempts").select("*"),
@@ -317,6 +318,7 @@ export default function TeacherReportsPage() {
           student_name: student?.full_name || "Unknown",
           student_email: student?.email || "",
           exam_title: exam?.title || "Unknown Exam",
+          exam_folder_id: exam?.folder_id ?? null,
         };
       });
 
@@ -527,12 +529,17 @@ export default function TeacherReportsPage() {
       r.student.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredExams = examAttempts.filter(
-    (r) =>
+  const examFolderIds = selectedFolderId === "all" ? null : getDescendantFolderIds(selectedFolderId);
+
+  const filteredExams = examAttempts.filter((r) => {
+    const matchesSearch =
       r.student_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       r.student_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.exam_title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+      r.exam_title.toLowerCase().includes(searchTerm.toLowerCase());
+    if (!matchesSearch) return false;
+    if (!examFolderIds) return true;
+    return !!r.exam_folder_id && examFolderIds.includes(r.exam_folder_id);
+  });
 
   if (loading) {
     return (
