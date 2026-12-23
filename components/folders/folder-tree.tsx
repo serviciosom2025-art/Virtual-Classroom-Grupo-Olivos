@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { ChevronRight, Folder, FolderOpen, FileVideo, FileText, Presentation, Lock, CheckCircle, PlayCircle } from "lucide-react";
+import { ArrowUpDown, ChevronRight, Folder, FolderOpen, FileVideo, FileText, Presentation, Lock, CheckCircle, PlayCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Folder as FolderType, FileItem } from "@/lib/types";
 import { sortFolders } from "@/lib/folder-sort";
 
@@ -17,6 +18,7 @@ interface FolderTreeProps {
   onToggleFolder: (folderId: string) => void;
   completedFileIds?: Set<string>;
   isStudentView?: boolean;
+  onReorderSubfolders?: (folder: FolderType) => void;
 }
 
 export function FolderTree({
@@ -30,6 +32,7 @@ export function FolderTree({
   onToggleFolder,
   completedFileIds = new Set(),
   isStudentView = false,
+  onReorderSubfolders,
 }: FolderTreeProps) {
   // Build folder hierarchy
   const buildTree = (parentId: string | null): FolderType[] => {
@@ -112,7 +115,7 @@ export function FolderTree({
       <div key={folder.id}>
         <div
           className={cn(
-            "flex items-center gap-2 py-1.5 px-2 rounded-md cursor-pointer transition-colors",
+            "group flex items-center gap-2 py-1.5 px-2 rounded-md cursor-pointer transition-colors",
             isSelected ? "bg-blue-100 text-blue-700" : "hover:bg-slate-100"
           )}
           style={{ paddingLeft: `${depth * 16 + 8}px` }}
@@ -138,7 +141,23 @@ export function FolderTree({
           ) : (
             <Folder className="w-4 h-4 text-blue-500 flex-shrink-0" />
           )}
-          <span className="truncate text-sm">{folder.name}</span>
+          <span className="truncate text-sm flex-1">{folder.name}</span>
+          {onReorderSubfolders && (folder.children?.length ?? 0) > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 flex-shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              title="Reorder Subfolders"
+              aria-label={`Reorder subfolders of ${folder.name}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onReorderSubfolders(folder);
+              }}
+            >
+              <ArrowUpDown className="h-3 w-3 text-muted-foreground" />
+            </Button>
+          )}
         </div>
 
         {isExpanded && (

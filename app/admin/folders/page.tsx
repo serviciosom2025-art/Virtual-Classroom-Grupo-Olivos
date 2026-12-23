@@ -73,6 +73,7 @@ export default function FoldersPage() {
   const [teacherPermissionsDialogOpen, setTeacherPermissionsDialogOpen] = useState(false);
   const [fileOrderDialogOpen, setFileOrderDialogOpen] = useState(false);
   const [folderOrderDialogOpen, setFolderOrderDialogOpen] = useState(false);
+  const [folderOrderParentId, setFolderOrderParentId] = useState<string | null>(null);
   const [formLoading, setFormLoading] = useState(false);
 
   // Form states
@@ -407,7 +408,16 @@ export default function FoldersPage() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg">Course Materials</CardTitle>
               <div className="flex items-center gap-1">
-                <Button size="sm" variant="ghost" onClick={() => setFolderOrderDialogOpen(true)} title="Sort main folders">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setFolderOrderParentId(null);
+                    setFolderOrderDialogOpen(true);
+                  }}
+                  title="Sort main folders"
+                  aria-label="Sort main folders"
+                >
                   <ListOrdered className="w-4 h-4" />
                 </Button>
                 <Dialog open={createFolderOpen} onOpenChange={setCreateFolderOpen}>
@@ -473,6 +483,10 @@ export default function FoldersPage() {
                 onSelectFile={setSelectedFile}
                 expandedFolders={expandedFolders}
                 onToggleFolder={toggleFolder}
+                onReorderSubfolders={(folder) => {
+                  setFolderOrderParentId(folder.id);
+                  setFolderOrderDialogOpen(true);
+                }}
               />
             )}
           </CardContent>
@@ -876,12 +890,18 @@ export default function FoldersPage() {
         />
       )}
 
-  <FolderOrderManager
-    open={folderOrderDialogOpen}
-    onOpenChange={setFolderOrderDialogOpen}
-    folders={folders.filter((folder) => folder.parent_id === null)}
-    onSave={fetchData}
-  />
+      <FolderOrderManager
+        open={folderOrderDialogOpen}
+        onOpenChange={setFolderOrderDialogOpen}
+        folders={
+          folderOrderParentId
+            ? folders.filter((folder) => folder.parent_id === folderOrderParentId)
+            : folders.filter((folder) => folder.parent_id === null)
+        }
+        parentId={folderOrderParentId}
+        parentName={folders.find((folder) => folder.id === folderOrderParentId)?.name}
+        onSave={fetchData}
+      />
 
   {/* File Order Manager Dialog */}
   {selectedFolderId && selectedFolderData && (
