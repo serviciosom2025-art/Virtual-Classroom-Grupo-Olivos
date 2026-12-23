@@ -13,15 +13,20 @@ interface FolderOrderManagerProps {
   onOpenChange: (open: boolean) => void;
   folders: Folder[];
   onSave: () => Promise<void> | void;
+  parentId?: string | null;
+  parentName?: string;
 }
 
-export function FolderOrderManager({ open, onOpenChange, folders, onSave }: FolderOrderManagerProps) {
+export function FolderOrderManager({ open, onOpenChange, folders, onSave, parentId, parentName }: FolderOrderManagerProps) {
   const [orderedFolders, setOrderedFolders] = useState<Folder[]>([]);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isSubfolderOrder = Boolean(parentId);
 
   useEffect(() => {
     setOrderedFolders(sortFolders(folders));
+    setErrorMessage(null);
   }, [folders, open]);
 
   const moveFolder = (from: number, to: number) => {
@@ -33,25 +38,35 @@ export function FolderOrderManager({ open, onOpenChange, folders, onSave }: Fold
 
   const handleSave = async () => {
     setSaving(true);
+    setErrorMessage(null);
     const supabase = createClient();
 
     try {
-      const results = await Promise.all(
-        orderedFolders.map((folder, index) =>
-          supabase
-            .from("folders")
-            .update({ position: index + 1 })
-            .eq("id", folder.id)
-            .is("parent_id", null),
-        ),
-      );
-      const failedUpdate = results.find(({ error }) => error);
-      if (failedUpdate?.error) throw failedUpdate.error;
+      if (parentId) {
+        const { error } = await supabase.rpc("reorder_subfolders", {
+          p_parent_id: parentId,
+          p_ordered_ids: orderedFolders.map((folder) => folder.id),
+        });
+        if (error) throw error;
+      } else {
+        const results = await Promise.all(
+          orderedFolders.map((folder, index) =>
+            supabase
+              .from("folders")
+              .update({ position: index + 1 })
+              .eq("id", folder.id)
+              .is("parent_id", null),
+          ),
+        );
+        const failedUpdate = results.find(({ error }) => error);
+        if (failedUpdate?.error) throw failedUpdate.error;
+      }
 
       await onSave();
       onOpenChange(false);
     } catch (error) {
       console.error("[v0] Failed to save folder order:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Unable to save the folder order.");
     } finally {
       setSaving(false);
     }
@@ -61,8 +76,12 @@ export function FolderOrderManager({ open, onOpenChange, folders, onSave }: Fold
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Sort Main Folders</DialogTitle>
-          <DialogDescription>Drag the main folders into the order you want them displayed.</DialogDescription>
+          <DialogTitle>{isSubfolderOrder ? "Reorder Subfolders" : "Sort Main Folders"}</DialogTitle>
+          <DialogDescription>
+            {isSubfolderOrder
+              ? `Drag the subfolders${parentName ? ` of "${parentName}"` : ""} into the order you want them displayed.`
+              : "Drag the main folders into the order you want them displayed."}
+          </DialogDescription>
         </DialogHeader>
         <div className="max-h-[360px] space-y-2 overflow-y-auto py-4">
           {orderedFolders.map((folder, index) => (
@@ -84,6 +103,9 @@ export function FolderOrderManager({ open, onOpenChange, folders, onSave }: Fold
             </div>
           ))}
         </div>
+        {errorMessage && (
+          <p role="alert" className="text-sm text-destructive">{errorMessage}</p>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Save order"}</Button>

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { FolderPlus, Upload, Folder, FileText, Video, Presentation, Trash2, ChevronRight, ChevronDown, Link2, X, Users, Lock, ListOrdered, FileSpreadsheet, PanelLeftClose, PanelLeft, GraduationCap, Pencil, PlayCircle } from "lucide-react"
+import { FolderPlus, Upload, Folder, FileText, Video, Presentation, Trash2, ChevronRight, ChevronDown, Link2, X, Users, Lock, ListOrdered, FileSpreadsheet, PanelLeftClose, PanelLeft, GraduationCap, Pencil, PlayCircle, ArrowUpDown } from "lucide-react"
 import { FileViewer } from "@/components/viewers/file-viewer"
 import { FolderPermissionsDialog } from "@/components/folders/folder-permissions-dialog"
 import { TeacherPermissionsDialog } from "@/components/folders/teacher-permissions-dialog"
@@ -75,6 +75,8 @@ export default function TeacherContentPage() {
   const [fileOrderDialogOpen, setFileOrderDialogOpen] = useState(false)
   const [fileOrderFolderId, setFileOrderFolderId] = useState<string | null>(null)
   const [folderOrderDialogOpen, setFolderOrderDialogOpen] = useState(false)
+  const [subfolderOrderFolderId, setSubfolderOrderFolderId] = useState<string | null>(null)
+  const [subfolderOrderDialogOpen, setSubfolderOrderDialogOpen] = useState(false)
   
   // Rename folder dialog state
   const [renameFolderDialogOpen, setRenameFolderDialogOpen] = useState(false)
@@ -672,6 +674,22 @@ export default function TeacherContentPage() {
               </Button>
             </>
           )}
+          {isCreator && folder.children.length > 1 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              title="Reorder Subfolders"
+              aria-label={`Reorder subfolders of ${folder.name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                setSubfolderOrderFolderId(folder.id)
+                setSubfolderOrderDialogOpen(true)
+              }}
+            >
+              <ArrowUpDown className="h-3 w-3 text-muted-foreground" />
+            </Button>
+          )}
           {canEdit && (
             <>
               <Button
@@ -1191,6 +1209,17 @@ export default function TeacherContentPage() {
         folders={allFolders.filter((folder) => folder.parent_id === null)}
         onSave={loadFolders}
       />
+
+      {subfolderOrderFolderId && (
+        <FolderOrderManager
+          open={subfolderOrderDialogOpen}
+          onOpenChange={setSubfolderOrderDialogOpen}
+          folders={allFolders.filter((folder) => folder.parent_id === subfolderOrderFolderId)}
+          parentId={subfolderOrderFolderId}
+          parentName={allFolders.find((folder) => folder.id === subfolderOrderFolderId)?.name}
+          onSave={loadFolders}
+        />
+      )}
 
       {/* File Order Manager Dialog */}
       {fileOrderFolderId && (() => {
