@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { flushSync } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
+import { ExamResultPdfContent } from "@/components/reports/exam-result-pdf-content";
+import { buildExamResultPdfFilename, downloadExamResultPdf } from "@/lib/exam-result-pdf";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { Progress } from "@/components/ui/progress";
@@ -17,6 +20,7 @@ import {
   ClipboardList,
   Target,
   Eye,
+  Download,
   CheckCircle,
   XCircle,
   FolderOpen,
@@ -114,6 +118,10 @@ export default function TeacherReportsPage() {
   const [selectedAttempt, setSelectedAttempt] = useState<ExamAttemptWithDetails | null>(null);
   const [questionDetails, setQuestionDetails] = useState<QuestionDetail[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [downloadingAttemptId, setDownloadingAttemptId] = useState<string | null>(null);
+  const [pdfAttempt, setPdfAttempt] = useState<ExamAttemptWithDetails | null>(null);
+  const [pdfQuestions, setPdfQuestions] = useState<QuestionDetail[]>([]);
+  const pdfRef = useRef<HTMLDivElement>(null);
   const [folders, setFolders] = useState<FolderOption[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<string>("all");
   const [allFiles, setAllFiles] = useState<FileWithFolder[]>([]);
@@ -425,24 +433,21 @@ export default function TeacherReportsPage() {
     setLoadingLessons(false);
   }
 
-  async function viewAttemptDetails(attempt: ExamAttemptWithDetails) {
-    setSelectedAttempt(attempt);
-    setLoadingDetails(true);
-
+  async function loadQuestionDetails(attempt: ExamAttemptWithDetails) {
     const { data: questions } = await supabase
       .from("questions")
       .select("*")
       .eq("exam_id", attempt.exam_id)
       .order("created_at");
 
-    const details: QuestionDetail[] = (questions || []).map(q => {
+    return (questions || []).map(q => {
       const studentAnswer = attempt.answers[q.id] || "";
       let selectedOption = "";
       if (studentAnswer === q.option_a) selectedOption = "A";
       else if (studentAnswer === q.option_b) selectedOption = "B";
       else if (studentAnswer === q.option_c) selectedOption = "C";
       else if (studentAnswer === q.option_d) selectedOption = "D";
-      
+
       return {
         id: q.id,
         question: q.question,
@@ -455,9 +460,44 @@ export default function TeacherReportsPage() {
         is_correct: selectedOption === q.correct_answer,
       };
     });
+  }
+
+  async function viewAttemptDetails(attempt: ExamAttemptWithDetails) {
+    setSelectedAttempt(attempt);
+    setLoadingDetails(true);
+
+    const details = await loadQuestionDetails(attempt);
 
     setQuestionDetails(details);
     setLoadingDetails(false);
+  }
+
+  async function downloadAttemptPdf(attempt: ExamAttemptWithDetails) {
+    if (downloadingAttemptId) return;
+    setDownloadingAttemptId(attempt.id);
+
+    try {
+      const details = await loadQuestionDetails(attempt);
+
+      flushSync(() => {
+        setPdfAttempt(attempt);
+        setPdfQuestions(details);
+      });
+
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      await document.fonts.ready;
+
+      if (!pdfRef.current) return;
+      await downloadExamResultPdf(pdfRef.current, buildExamResultPdfFilename(attempt));
+    } catch (error) {
+      console.error("Error downloading exam result PDF:", error);
+    } finally {
+      setDownloadingAttemptId(null);
+      setPdfAttempt(null);
+      setPdfQuestions([]);
+    }
   }
 
   // Helper function to get all descendant folder IDs
@@ -755,14 +795,29 @@ export default function TeacherReportsPage() {
                           {new Date(attempt.completed_at).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => viewAttemptDetails(attempt)}
-                          >
-                            <Eye className="h-4 w-4 mr-1" />
-                            View
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => viewAttemptDetails(attempt)}
+                            >
+                              <Eye className="h-4 w-4 mr-1" />
+                              View
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => downloadAttemptPdf(attempt)}
+                              disabled={!!downloadingAttemptId}
+                            >
+                              {downloadingAttemptId === attempt.id ? (
+                                <Spinner className="h-4 w-4 mr-1" />
+                              ) : (
+                                <Download className="h-4 w-4 mr-1" />
+                              )}
+                              Download PDF
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -894,6 +949,17 @@ export default function TeacherReportsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {pdfAttempt && (
+        <div
+          ref={pdfRef}
+          aria-hidden="true"
+          className="bg-background text-foreground pointer-events-none fixed top-0 grid gap-4 rounded-lg border p-6 text-left"
+          style={{ left: "-10000px", width: "512px" }}
+        >
+          <ExamResultPdfContent attempt={pdfAttempt} questions={pdfQuestions} />
+        </div>
+      )}
     </div>
   );
 }
