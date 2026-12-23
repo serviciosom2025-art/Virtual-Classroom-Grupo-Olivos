@@ -63,6 +63,7 @@ interface ExamAttemptWithDetails {
   student_name: string
   student_email: string
   exam_title: string
+  exam_folder_id: string | null
 }
 
 interface QuestionDetail {
@@ -236,7 +237,7 @@ export default function AdminReportsPage() {
 
       const { data: exams } = await supabase
         .from("exams")
-        .select("id, title")
+        .select("id, title, folder_id")
 
       // Create lookup maps
       const profileMap = new Map(profiles?.map(p => [p.id, p]) || [])
@@ -258,6 +259,7 @@ export default function AdminReportsPage() {
           student_name: profile?.full_name || "Unknown",
           student_email: profile?.email || "",
           exam_title: exam?.title || "Unknown Exam",
+          exam_folder_id: (exam as { folder_id?: string | null } | undefined)?.folder_id ?? null,
         }
       })
 
@@ -476,12 +478,17 @@ export default function AdminReportsPage() {
       r.student.email.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const filteredExams = examAttempts.filter(
-    (r) =>
+  const examFolderIds = selectedFolderId === "all" ? null : getDescendantFolderIds(selectedFolderId)
+
+  const filteredExams = examAttempts.filter((r) => {
+    const matchesSearch =
       r.student_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       r.student_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       r.exam_title.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+    if (!matchesSearch) return false
+    if (!examFolderIds) return true
+    return !!r.exam_folder_id && examFolderIds.includes(r.exam_folder_id)
+  })
 
   // Summary statistics
   const totalStudents = progressReports.length
