@@ -5,6 +5,7 @@ import { flushSync } from "react-dom"
 import { createClient } from "@/lib/supabase/client"
 import { ExamResultPdfContent } from "@/components/reports/exam-result-pdf-content"
 import { buildExamResultPdfFilename, downloadExamResultPdf } from "@/lib/exam-result-pdf"
+import { buildReportTablePdfFilename, downloadReportTablePdf } from "@/lib/report-table-pdf"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -90,6 +91,8 @@ export default function AdminReportsPage() {
   const [questionDetails, setQuestionDetails] = useState<QuestionDetail[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [downloadingAttemptId, setDownloadingAttemptId] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState("progress")
+  const [downloadingReportPdf, setDownloadingReportPdf] = useState(false)
   const [pdfAttempt, setPdfAttempt] = useState<ExamAttemptWithDetails | null>(null)
   const [pdfQuestions, setPdfQuestions] = useState<QuestionDetail[]>([])
   const pdfRef = useRef<HTMLDivElement>(null)
@@ -531,6 +534,73 @@ export default function AdminReportsPage() {
     return !!r.exam_folder_id && examFolderIds.includes(r.exam_folder_id)
   })
 
+  const selectedFolderName =
+    selectedFolderId === "all"
+      ? "All Folders"
+      : folders.find((folder) => folder.id === selectedFolderId)?.name || "All Folders"
+
+  async function downloadCurrentReportPdf() {
+    if (downloadingReportPdf) return
+    setDownloadingReportPdf(true)
+
+    try {
+      const meta = [`Folder: ${selectedFolderName}`, `Generated: ${new Date().toLocaleString()}`]
+
+      if (activeTab === "progress") {
+        await downloadReportTablePdf({
+          title: "Student Progress",
+          subtitle: "Track lesson completion for all students",
+          meta,
+          columns: [
+            { header: "Student", weight: 2.4 },
+            { header: "Email", weight: 2.8 },
+            { header: "Completed", weight: 1.1, align: "right" },
+            { header: "Total", weight: 1, align: "right" },
+            { header: "Progress", weight: 1.1, align: "right" },
+          ],
+          rows: filteredProgress.map((report) => [
+            report.student.full_name || "Unnamed",
+            report.student.email,
+            String(report.completedLessons),
+            String(report.totalLessons),
+            `${report.progressPercentage}%`,
+          ]),
+          filename: buildReportTablePdfFilename("Student Progress", selectedFolderName),
+        })
+      } else {
+        await downloadReportTablePdf({
+          title: "Exam Results",
+          subtitle: "Showing highest score per student for each exam",
+          meta,
+          columns: [
+            { header: "Student", weight: 2.2 },
+            { header: "Email", weight: 2.6 },
+            { header: "Exam", weight: 2.4 },
+            { header: "Score", weight: 1, align: "right" },
+            { header: "Grade", weight: 1, align: "right" },
+            { header: "Date", weight: 1.5 },
+          ],
+          rows: filteredExams.map((attempt) => {
+            const percentage = Math.round((attempt.score / attempt.total_questions) * 100)
+            return [
+              attempt.student_name,
+              attempt.student_email,
+              attempt.exam_title,
+              `${attempt.score}/${attempt.total_questions}`,
+              `${percentage}%`,
+              new Date(attempt.completed_at).toLocaleDateString(),
+            ]
+          }),
+          filename: buildReportTablePdfFilename("Exam Results", selectedFolderName),
+        })
+      }
+    } catch (error) {
+      console.error("Error downloading report PDF:", error)
+    } finally {
+      setDownloadingReportPdf(false)
+    }
+  }
+
   // Summary statistics
   const totalStudents = progressReports.length
   const averageProgress = progressReports.length > 0
@@ -629,10 +699,22 @@ export default function AdminReportsPage() {
               ))}
             </SelectContent>
           </Select>
+          <Button
+            variant="outline"
+            onClick={downloadCurrentReportPdf}
+            disabled={downloadingReportPdf}
+          >
+            {downloadingReportPdf ? (
+              <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mr-1"></span>
+            ) : (
+              <Download className="h-4 w-4 mr-1" />
+            )}
+            Download PDF
+          </Button>
         </div>
       </div>
 
-      <Tabs defaultValue="progress" className="space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="progress">Lesson Progress</TabsTrigger>
           <TabsTrigger value="exams">Exam Results</TabsTrigger>
