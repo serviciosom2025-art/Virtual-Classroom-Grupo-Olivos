@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,6 +65,7 @@ export default function ExamsPage() {
   const [formLoading, setFormLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [folderError, setFolderError] = useState("");
   const [permissionsDialogOpen, setPermissionsDialogOpen] = useState(false);
   const [selectedExamForPermissions, setSelectedExamForPermissions] = useState<Exam | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -107,13 +108,18 @@ export default function ExamsPage() {
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!newExam.folder_id) {
+      setFolderError("Select a folder");
+      return;
+    }
+    setFolderError("");
     setFormLoading(true);
 
     const supabase = createClient();
     const { error } = await supabase.from("exams").insert({
       title: newExam.title,
       description: newExam.description,
-      folder_id: newExam.folder_id || null,
+      folder_id: newExam.folder_id,
       created_by: user.id,
       max_attempts: newExam.max_attempts,
       time_limit: newExam.time_limit,
@@ -199,6 +205,10 @@ export default function ExamsPage() {
 
   const handleDuplicateExam = async (exam: Exam) => {
     if (!user) return;
+    if (!exam.folder_id) {
+      alert("Select a folder for this exam before duplicating it.");
+      return;
+    }
 
     const supabase = createClient();
 
@@ -264,7 +274,13 @@ export default function ExamsPage() {
           <h1 className="text-2xl font-bold text-slate-800">Exam Management</h1>
           <p className="text-slate-600">Create and manage exams for your students</p>
         </div>
-        <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <Dialog
+          open={createDialogOpen}
+          onOpenChange={(open) => {
+            setCreateDialogOpen(open);
+            if (!open) setFolderError("");
+          }}
+        >
           <DialogTrigger asChild>
             <Button className="bg-blue-600 hover:bg-blue-700">
               <Plus className="w-4 h-4 mr-2" />
@@ -299,17 +315,19 @@ export default function ExamsPage() {
                 />
               </Field>
 
-              <Field>
-                <FieldLabel>Folder (Optional)</FieldLabel>
+              <Field data-invalid={!!folderError}>
+                <FieldLabel>Folder</FieldLabel>
                 <Select
-                  value={newExam.folder_id || "none"}
-                  onValueChange={(value) => setNewExam({ ...newExam, folder_id: value === "none" ? "" : value })}
+                  value={newExam.folder_id}
+                  onValueChange={(value) => {
+                    setNewExam({ ...newExam, folder_id: value });
+                    setFolderError("");
+                  }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-invalid={!!folderError} aria-describedby={folderError ? "admin-create-exam-folder-error" : undefined}>
                     <SelectValue placeholder="Select a folder" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No folder</SelectItem>
                     {folders.map((folder) => (
                       <SelectItem key={folder.id} value={folder.id}>
                         {folder.name}
@@ -317,6 +335,10 @@ export default function ExamsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {folders.length === 0 && (
+                  <FieldDescription>No folders available. Create a folder first to continue.</FieldDescription>
+                )}
+                {folderError && <FieldError id="admin-create-exam-folder-error">{folderError}</FieldError>}
               </Field>
 
               <div className="grid grid-cols-2 gap-4">
