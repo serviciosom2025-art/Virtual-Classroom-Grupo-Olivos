@@ -168,6 +168,7 @@ export default function TeacherExamsPage() {
         option_c: q.option_c,
         option_d: q.option_d,
         correct_answer: q.correct_answer,
+        image_drive_url: q.image_drive_url,
       }))
 
       await supabase.from("questions").insert(newQuestions)
