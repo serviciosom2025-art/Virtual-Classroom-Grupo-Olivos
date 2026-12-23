@@ -98,8 +98,8 @@ export function FolderOrderManager({ open, onOpenChange, folders, onSave, parent
             >
               <GripVertical className="h-4 w-4 cursor-grab text-muted-foreground" aria-hidden="true" />
               <span className="flex-1 truncate text-sm">{folder.name}</span>
-              <Button type="button" variant="ghost" size="sm" onClick={() => moveFolder(index, index - 1)} disabled={index === 0}>↑</Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => moveFolder(index, index + 1)} disabled={index === orderedFolders.length - 1}>↓</Button>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Move ${folder.name} up`} onClick={() => moveFolder(index, index - 1)} disabled={index === 0}>↑</Button>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Move ${folder.name} down`} onClick={() => moveFolder(index, index + 1)} disabled={index === orderedFolders.length - 1}>↓</Button>
             </div>
           ))}
         </div>

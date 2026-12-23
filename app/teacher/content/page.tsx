@@ -24,7 +24,7 @@ interface FolderWithChildren extends FolderType {
 }
 
 export default function TeacherContentPage() {
-  const { user, settings } = useAuth()
+  const { user, profile, settings } = useAuth()
   const [folders, setFolders] = useState<FolderWithChildren[]>([])
   const [allFolders, setAllFolders] = useState<FolderType[]>([])
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
@@ -674,7 +674,7 @@ export default function TeacherContentPage() {
               </Button>
             </>
           )}
-          {isCreator && folder.children.length > 1 && (
+          {(isCreator || profile?.role === "admin") && folder.children.length > 1 && (
             <Button
               variant="ghost"
               size="icon"
