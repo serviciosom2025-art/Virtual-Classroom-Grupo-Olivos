@@ -386,8 +386,10 @@ export default function AdminReportsPage() {
       .eq("exam_id", attempt.exam_id)
       .order("created_at")
 
-    // Map questions with student answers
-    return (questions || []).map(q => {
+    // Only include the questions that were presented in this attempt
+    return (questions || [])
+      .filter(q => Object.prototype.hasOwnProperty.call(attempt.answers, q.id))
+      .map(q => {
       const studentAnswer = attempt.answers[q.id] || ""
       // Determine which option the student selected
       let selectedOption = ""

@@ -440,7 +440,9 @@ export default function TeacherReportsPage() {
       .eq("exam_id", attempt.exam_id)
       .order("created_at");
 
-    return (questions || []).map(q => {
+    return (questions || [])
+      .filter(q => Object.prototype.hasOwnProperty.call(attempt.answers, q.id))
+      .map(q => {
       const studentAnswer = attempt.answers[q.id] || "";
       let selectedOption = "";
       if (studentAnswer === q.option_a) selectedOption = "A";
