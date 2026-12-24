@@ -19,9 +19,16 @@ interface ResolvedDocument {
   fileType: string
 }
 
+type ResolvedPreview = ResolvedDocument | { embedUrl: string; officePreview?: boolean }
+
+interface OfficePreview {
+  embedUrl: string
+  expiresAt: number
+}
+
 // The resolved URL carries a short-lived viewer token, so keep it warm for a
 // while to avoid repeating the SharePoint handshake on every open.
-const documentCache = new Map<string, { value: ResolvedDocument; expiresAt: number }>()
+const documentCache = new Map<string, { value: ResolvedPreview; expiresAt: number }>()
 
 function normalizeHostname(hostname: string): string {
   return hostname.toLowerCase().replace(/^www\./, "")
@@ -181,6 +188,98 @@ function parseDocumentViewer(html: string): ResolvedDocument | null {
   }
 }
 
+// Office files (PowerPoint, Word, Excel) shared as "view only" are never
+// released to the download/conversion APIs — Microsoft only serves them through
+// the Office web viewer, whose page embeds the WOPI access token the viewer
+// frame expects. That frame refuses to be framed inside SharePoint, but the
+// Office frame host itself renders there with the token appended.
+function extractWopiContext(html: string): Record<string, unknown> | null {
+  const marker = html.indexOf("wopiContextJson")
+  if (marker < 0) return null
+
+  const start = html.indexOf("{", marker)
+  if (start < 0) return null
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let end = -1
+
+  for (let index = start; index < html.length; index++) {
+    const char = html[index]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === "\\") {
+      escaped = true
+      continue
+    }
+    if (char === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (char === "{") depth++
+    if (char === "}") {
+      depth--
+      if (depth === 0) {
+        end = index + 1
+        break
+      }
+    }
+  }
+
+  if (end < 0) return null
+
+  try {
+    return JSON.parse(html.slice(start, end)) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+function parseOfficePreview(html: string, sharePointHost: string): OfficePreview | null {
+  const context = extractWopiContext(html)
+  if (!context) return null
+
+  const webAppUrl = typeof context.WebAppUrl === "string" ? context.WebAppUrl : null
+  if (!webAppUrl) return null
+
+  const authIndex = html.indexOf("wopiAuthInfo")
+  if (authIndex < 0) return null
+  const authChunk = html.slice(authIndex, authIndex + 6000)
+  const accessToken = authChunk.match(/AccessToken\s*:\s*'([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)'/)?.[1]
+  const expiryRaw = authChunk.match(/AccessTokenExpiry\s*:\s*(\d+)/)?.[1]
+  const expiresAt = expiryRaw ? Number(expiryRaw) : NaN
+
+  if (!accessToken || !Number.isFinite(expiresAt) || expiresAt <= Date.now() + 60_000) return null
+
+  let frame: URL
+  try {
+    frame = new URL(webAppUrl)
+  } catch {
+    return null
+  }
+
+  if (frame.protocol !== "https:") return null
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.officeapps\.live\.com$/i.test(frame.hostname)) return null
+  if (!/\.aspx$/i.test(frame.pathname)) return null
+
+  // The WOPI source must stay on the tenant site this link belongs to.
+  const wopiSource = frame.searchParams.get("WOPISrc")
+  try {
+    if (!wopiSource || new URL(wopiSource).hostname.toLowerCase() !== sharePointHost.toLowerCase()) {
+      return null
+    }
+  } catch {
+    return null
+  }
+
+  frame.searchParams.set("access_token", accessToken)
+  return { embedUrl: frame.toString(), expiresAt }
+}
+
 // MediaTA answers with CORS enabled and byte-range support, so the browser can
 // stream the document straight from it. Confirm the URL is readable before
 // handing it to the viewer.
@@ -193,7 +292,10 @@ async function isDocumentReachable(documentUrl: string): Promise<boolean> {
       headers: { Range: "bytes=0-0", "User-Agent": USER_AGENT },
     })
     response.body?.cancel().catch(() => {})
-    return response.status === 200 || response.status === 206
+    const contentLength = response.headers.get("content-length")
+    const hasContent =
+      response.status === 206 || (contentLength !== null && Number(contentLength) > 0)
+    return (response.status === 200 || response.status === 206) && hasContent
   } catch {
     return false
   }
@@ -266,6 +368,18 @@ export async function GET(request: NextRequest) {
       },
       { status: 422 }
     )
+  }
+
+  const officePreview = parseOfficePreview(viewerPage.html, input.hostname)
+  if (officePreview) {
+    const cacheExpiry = Math.min(Date.now() + CACHE_TTL_MS, officePreview.expiresAt - 60_000)
+    if (cacheExpiry > Date.now()) {
+      documentCache.set(cacheKey, {
+        value: { embedUrl: officePreview.embedUrl, officePreview: true },
+        expiresAt: cacheExpiry,
+      })
+    }
+    return NextResponse.json({ embedUrl: officePreview.embedUrl, officePreview: true })
   }
 
   const resolved = parseDocumentViewer(viewerPage.html)

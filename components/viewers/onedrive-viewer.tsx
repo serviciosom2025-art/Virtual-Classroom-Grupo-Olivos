@@ -26,6 +26,7 @@ interface OneDriveViewerProps {
 
 export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
   const [embedUrl, setEmbedUrl] = useState<string | null>(null);
+  const [isOfficePreview, setIsOfficePreview] = useState(false);
   const [documentUrl, setDocumentUrl] = useState<string | null>(null);
   const [openUrl, setOpenUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
 
     async function resolveEmbedUrl() {
       setEmbedUrl(null);
+      setIsOfficePreview(false);
       setDocumentUrl(null);
       setOpenUrl(null);
       setError(null);
@@ -56,6 +58,7 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
         if (response.ok && payload?.documentUrl) {
           setDocumentUrl(payload.documentUrl);
         } else if (response.ok && payload?.embedUrl) {
+          setIsOfficePreview(Boolean(payload.officePreview));
           setEmbedUrl(payload.embedUrl);
         } else if (payload?.openUrl) {
           setOpenUrl(payload.openUrl);
@@ -169,8 +172,10 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
               sandbox={iframeSandbox}
               title={title}
             />
-            {/* Keep OneDrive's download/open-in-OneDrive controls out of reach. */}
-            <div className="absolute top-0 right-0 w-16 h-14 bg-slate-900 z-10" />
+            {/* Keep OneDrive's download/open-in-OneDrive/sign-in controls out of reach. */}
+            <div
+              className={`absolute top-0 right-0 w-36 h-14 z-10 ${isOfficePreview ? "bg-black" : "bg-slate-900"}`}
+            />
           </div>
         </div>,
         document.body
@@ -191,8 +196,10 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
           Expand
         </Button>
 
-        {/* Keep OneDrive's download/open-in-OneDrive controls out of reach. */}
-        <div className="absolute top-0 right-0 w-16 h-14 bg-slate-900 z-[5]" />
+        {/* Keep OneDrive's download/open-in-OneDrive/sign-in controls out of reach. */}
+        <div
+          className={`absolute top-0 right-0 w-36 h-14 z-[5] ${isOfficePreview ? "bg-black" : "bg-slate-900"}`}
+        />
 
         <iframe
           src={embedUrl}
