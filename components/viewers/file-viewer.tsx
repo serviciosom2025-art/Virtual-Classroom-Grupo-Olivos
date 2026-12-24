@@ -48,7 +48,7 @@ export function FileViewer({ file, showProgress, onMarkComplete, isCompleted, is
         {file.type === "pdf" && <PDFViewer url={file.file_url} canDownload={canDownload} />}
         {file.type === "powerpoint" && <PowerPointViewer url={file.file_url} fileName={file.name} canDownload={canDownload} />}
         {file.type === "external_video" && file.external_url && (
-          <ExternalVideoPlayer url={file.external_url} title={file.name} />
+          <ExternalVideoPlayer url={file.external_url} title={file.name} canDownload={canDownload} />
         )}
         {file.type === "google_drive_document" && file.external_url && (
           isOneDriveDocumentUrl(file.external_url) ? (
