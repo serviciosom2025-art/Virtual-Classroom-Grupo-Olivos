@@ -7,15 +7,12 @@ import {
   isSharePointViewerPath,
   isVideoFileType,
   loadSharePointViewerPage,
-  normalizeHostname,
   ONEDRIVE_MAX_REDIRECTS,
   ONEDRIVE_REQUEST_TIMEOUT_MS,
   ONEDRIVE_USER_AGENT,
   parseSharePointViewerConfig,
   type SharePointViewerConfig,
 } from "@/lib/onedrive-viewer"
-
-const VIDEO_FILE_TYPES = ["mp4", "m4v", "mov", "webm"]
 
 function looksLikeStreamContentType(contentType: string | null): boolean {
   if (!contentType) return false
