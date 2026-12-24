@@ -6,13 +6,15 @@ import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { createPortal } from "react-dom";
+import type Hls from "hls.js";
 
 interface VideoPlayerProps {
   url: string;
   canDownload?: boolean;
+  hls?: boolean;
 }
 
-export function VideoPlayer({ url, canDownload = true }: VideoPlayerProps) {
+export function VideoPlayer({ url, canDownload = true, hls = false }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -59,6 +61,50 @@ export function VideoPlayer({ url, canDownload = true }: VideoPlayerProps) {
       document.body.style.overflow = "";
     };
   }, [isFullscreen, isMobile]);
+
+  // HLS streams are attached through hls.js (MSE); browsers without MSE fall
+  // back to native HLS when available (Safari/iOS).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !hls) return;
+
+    let player: Hls | null = null;
+    let cancelled = false;
+    setError(null);
+    setIsLoading(true);
+
+    import("hls.js")
+      .then(({ default: HlsPlayer }) => {
+        if (cancelled) return;
+        if (HlsPlayer.isSupported()) {
+          player = new HlsPlayer();
+          player.on(HlsPlayer.Events.ERROR, (_event, data) => {
+            if (data.fatal) {
+              setIsLoading(false);
+              setError("Failed to load video. The file may be corrupted or in an unsupported format.");
+            }
+          });
+          player.loadSource(url);
+          player.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = url;
+        } else {
+          setIsLoading(false);
+          setError("Your browser cannot play this video format.");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+          setError("Could not prepare this video for playback. Please try again.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      player?.destroy();
+    };
+  }, [url, hls]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -277,7 +323,7 @@ export function VideoPlayer({ url, canDownload = true }: VideoPlayerProps) {
       )}
       <video
         ref={videoRef}
-        src={url}
+        src={hls ? undefined : url}
         className={`pointer-events-none ${isFullscreen ? 'w-full h-full object-contain' : 'max-h-full max-w-full'}`}
         onContextMenu={handleContextMenu}
         controlsList="nodownload nofullscreen noremoteplayback"
