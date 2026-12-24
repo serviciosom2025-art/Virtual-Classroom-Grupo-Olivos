@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, FileText, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,7 +43,7 @@ export function OneDriveDocumentViewer({ url, title }: OneDriveDocumentViewerPro
     const observer = new ResizeObserver(updateWidth);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [isFullscreen]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -69,13 +70,17 @@ export function OneDriveDocumentViewer({ url, title }: OneDriveDocumentViewerPro
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [currentPage, goToPage, isFullscreen]);
 
-  return (
+  const viewer = (
     <div
-      className={`${isFullscreen ? "fixed inset-0 z-[9999]" : "relative h-full w-full min-w-0"} flex flex-col bg-slate-900`}
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[9999] flex flex-col bg-slate-900"
+          : "relative flex h-full w-full min-w-0 flex-col bg-slate-900"
+      }
       onContextMenu={(event) => event.preventDefault()}
     >
       {isFullscreen && (
-        <div className="flex h-14 flex-shrink-0 items-center justify-between border-b border-slate-700 px-4">
+        <div className="flex h-14 flex-shrink-0 items-center justify-between border-b border-slate-700 bg-slate-900 px-4">
           <h3 className="truncate font-medium text-white">{title}</h3>
           <Button
             variant="default"
@@ -101,7 +106,7 @@ export function OneDriveDocumentViewer({ url, title }: OneDriveDocumentViewerPro
         </Button>
       )}
 
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1">
         <div ref={scrollRef} className="absolute inset-0 overflow-auto">
           {hasError ? (
             <div className="flex h-full items-center justify-center p-6">
@@ -167,4 +172,8 @@ export function OneDriveDocumentViewer({ url, title }: OneDriveDocumentViewerPro
       )}
     </div>
   );
+
+  // The preview card is sticky, which traps fixed-position overlays under the
+  // app sidebar and navbar, so the expanded viewer mounts on document.body.
+  return isFullscreen ? createPortal(viewer, document.body) : viewer;
 }

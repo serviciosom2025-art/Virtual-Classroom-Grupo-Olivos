@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Download, Maximize2, Minimize2, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -95,9 +96,9 @@ export function PowerPointViewer({ url, fileName, canDownload = true }: PowerPoi
     );
   }
 
-  return (
+  const viewer = (
     <div 
-      className={`${isFullscreen ? 'fixed inset-0 z-50' : 'h-full'} flex flex-col bg-slate-900`}
+      className={`${isFullscreen ? 'fixed inset-0 z-[9999]' : 'h-full'} flex flex-col bg-slate-900`}
       onContextMenu={handleContextMenu}
     >
       {/* Toolbar */}
@@ -181,4 +182,8 @@ export function PowerPointViewer({ url, fileName, canDownload = true }: PowerPoi
       </div>
     </div>
   );
+
+  // The preview card is sticky, which traps fixed-position overlays under the
+  // app sidebar and navbar, so the expanded player mounts on document.body.
+  return isFullscreen ? createPortal(viewer, document.body) : viewer;
 }
