@@ -375,8 +375,9 @@ export default function TeacherContentPage() {
 
     // Validate URL is from Google Drive or OneDrive
     const isGoogleDrive = externalLinkUrl.includes("drive.google.com")
-    const isOneDrive = externalLinkUrl.includes("onedrive.live.com") || 
-                       externalLinkUrl.includes("1drv.ms") || 
+    const isOneDrive = externalLinkUrl.includes("onedrive.live.com") ||
+                       externalLinkUrl.includes("onedrive.com") ||
+                       externalLinkUrl.includes("1drv.ms") ||
                        externalLinkUrl.includes("sharepoint.com")
 
     if (!isGoogleDrive && !isOneDrive) {
