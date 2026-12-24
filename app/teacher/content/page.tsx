@@ -16,6 +16,7 @@ import { TeacherPermissionsDialog } from "@/components/folders/teacher-permissio
 import { FileOrderManager } from "@/components/folders/file-order-manager"
 import { FolderOrderManager } from "@/components/folders/folder-order-manager"
 import { sortFolders } from "@/lib/folder-sort"
+import { isSupportedDocumentLink, normalizeDocumentLinkInput } from "@/lib/cloud-document-links"
 import type { Folder as FolderType, FileItem } from "@/lib/types"
 
 interface FolderWithChildren extends FolderType {
@@ -450,25 +451,23 @@ export default function TeacherContentPage() {
   const handleAddDocumentLink = async () => {
     if (!documentLinkName.trim() || !documentLinkUrl.trim() || !documentLinkFolderId) return
 
-    // Document links support Google Drive, Google Docs, and deployed Apps Script web apps.
-    const isGoogleLink = documentLinkUrl.includes("drive.google.com") ||
-                         documentLinkUrl.includes("docs.google.com")
-    const isAppsScript = /^https:\/\/script\.google\.com\/macros\//i.test(documentLinkUrl)
+    // Document links support Google Drive, Google Docs, Apps Script web apps, and OneDrive/SharePoint.
+    const normalizedLink = normalizeDocumentLinkInput(documentLinkUrl)
 
-    if (!isGoogleLink && !isAppsScript) {
-      alert("Please enter a valid Google Drive, Google Docs, or Google Apps Script web-app link")
+    if (!isSupportedDocumentLink(normalizedLink)) {
+      alert("Please enter a valid Google Drive or OneDrive document link")
       return
     }
 
     setSavingDocumentLink(true)
     const supabase = createClient()
 
-    // Create file record for Google Drive document
+    // Create file record for linked cloud document (Google Drive or OneDrive)
     const { error } = await supabase.from("files").insert({
       name: documentLinkName,
       type: "google_drive_document",
       file_url: "",
-      external_url: documentLinkUrl,
+      external_url: normalizedLink,
       is_external: true,
       folder_id: documentLinkFolderId,
       uploaded_by: user!.id,
@@ -909,9 +908,9 @@ export default function TeacherContentPage() {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Add Google Drive Document</DialogTitle>
+                <DialogTitle>Add Document Link</DialogTitle>
                 <DialogDescription>
-                  Add a PDF or PowerPoint from Google Drive. Students can view but not download.
+                  Add a PDF or PowerPoint from Google Drive or OneDrive. Students can view but not download.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -924,14 +923,14 @@ export default function TeacherContentPage() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>Google Drive Link</FieldLabel>
+                  <FieldLabel>Document Link</FieldLabel>
                   <Input
                     value={documentLinkUrl}
                     onChange={(e) => setDocumentLinkUrl(e.target.value)}
-                    placeholder="Paste Google Drive sharing link"
+                    placeholder="Paste Google Drive or OneDrive sharing link"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Supports: PDFs, PowerPoints, Google Docs, Google Slides
+                    Supports: Google Drive (PDFs, PowerPoints, Docs, Slides) and OneDrive/SharePoint (PDFs, PowerPoints)
                   </p>
                 </Field>
                 <Field>
@@ -952,10 +951,10 @@ export default function TeacherContentPage() {
                 <div className="bg-muted/50 p-3 rounded-lg">
                   <p className="text-sm font-medium mb-2">How to get the link:</p>
                   <ul className="text-xs text-muted-foreground space-y-1">
-                    <li>1. Open your file in Google Drive</li>
-                    <li>2. Click Share button (top right)</li>
-                    <li>3. Set access to "Anyone with the link can view"</li>
-                    <li>4. Click "Copy link" and paste it here</li>
+                    <li>1. Open your file in Google Drive or OneDrive</li>
+                    <li>2. Click Share and set access to "Anyone with the link can view"</li>
+                    <li>3. Click "Copy link" and paste it here</li>
+                    <li>4. OneDrive/SharePoint: if the link does not load, use Share → Embed and paste the embed link or iframe code</li>
                   </ul>
                 </div>
               </div>

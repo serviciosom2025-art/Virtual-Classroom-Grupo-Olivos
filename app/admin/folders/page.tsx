@@ -18,6 +18,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { FolderTree } from "@/components/folders/folder-tree";
+import { isSupportedDocumentLink, normalizeDocumentLinkInput } from "@/lib/cloud-document-links";
 import { FileViewer } from "@/components/viewers/file-viewer";
 import {
   FolderPlus,
@@ -307,13 +308,11 @@ export default function FoldersPage() {
     e.preventDefault();
     if (!documentLinkName.trim() || !documentLinkUrl.trim() || !selectedFolderId || !user) return;
 
-    // Document links support Google Drive, Google Docs, and deployed Apps Script web apps.
-    const isGoogleLink = documentLinkUrl.includes("drive.google.com") ||
-                         documentLinkUrl.includes("docs.google.com");
-    const isAppsScript = /^https:\/\/script\.google\.com\/macros\//i.test(documentLinkUrl);
+    // Document links support Google Drive, Google Docs, Apps Script web apps, and OneDrive/SharePoint.
+    const normalizedLink = normalizeDocumentLinkInput(documentLinkUrl);
 
-    if (!isGoogleLink && !isAppsScript) {
-      alert("Please enter a valid Google Drive, Google Docs, or Google Apps Script web-app link");
+    if (!isSupportedDocumentLink(normalizedLink)) {
+      alert("Please enter a valid Google Drive or OneDrive document link");
       return;
     }
 
@@ -323,7 +322,7 @@ export default function FoldersPage() {
       name: documentLinkName,
       type: "google_drive_document",
       file_url: "",
-      external_url: documentLinkUrl,
+      external_url: normalizedLink,
       is_external: true,
       folder_id: selectedFolderId,
       uploaded_by: user.id,
@@ -553,9 +552,9 @@ export default function FoldersPage() {
                       </DialogTrigger>
                       <DialogContent>
                         <DialogHeader>
-                          <DialogTitle>Add Google Drive Document</DialogTitle>
+                          <DialogTitle>Add Document Link</DialogTitle>
                           <DialogDescription>
-                            Add a PDF or PowerPoint from Google Drive to: {selectedFolderData?.name}
+                            Add a PDF or PowerPoint from Google Drive or OneDrive to: {selectedFolderData?.name}
                           </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleAddDocumentLink} className="space-y-4 mt-4">
@@ -569,24 +568,24 @@ export default function FoldersPage() {
                             />
                           </Field>
                           <Field>
-                            <FieldLabel>Google Drive Link</FieldLabel>
+                            <FieldLabel>Document Link</FieldLabel>
                             <Input
                               value={documentLinkUrl}
                               onChange={(e) => setDocumentLinkUrl(e.target.value)}
-                              placeholder="Paste Google Drive sharing link"
+                              placeholder="Paste Google Drive or OneDrive sharing link"
                               required
                             />
                             <p className="text-xs text-muted-foreground mt-1">
-                              Supports: PDFs, PowerPoints, Google Docs, Google Slides
+                              Supports: Google Drive (PDFs, PowerPoints, Docs, Slides) and OneDrive/SharePoint (PDFs, PowerPoints)
                             </p>
                           </Field>
                           <div className="bg-muted/50 p-3 rounded-lg">
                             <p className="text-sm font-medium mb-2">How to get the link:</p>
                             <ul className="text-xs text-muted-foreground space-y-1">
-                              <li>1. Open your file in Google Drive</li>
-                              <li>2. Click Share button (top right)</li>
-                              <li>3. Set access to "Anyone with the link can view"</li>
-                              <li>4. Click "Copy link" and paste it here</li>
+                              <li>1. Open your file in Google Drive or OneDrive</li>
+                              <li>2. Click Share and set access to "Anyone with the link can view"</li>
+                              <li>3. Click "Copy link" and paste it here</li>
+                              <li>4. OneDrive/SharePoint: if the link does not load, use Share → Embed and paste the embed link or iframe code</li>
                             </ul>
                           </div>
                           <div className="flex justify-end gap-2">

@@ -5,7 +5,9 @@ import { PDFViewer } from "./pdf-viewer";
 import { PowerPointViewer } from "./powerpoint-viewer";
 import { ExternalVideoPlayer } from "./external-video-player";
 import { GoogleDriveViewer } from "./google-drive-viewer";
+import { OneDriveViewer } from "./onedrive-viewer";
 import { ExternalLinkViewer } from "./external-link-viewer";
+import { isOneDriveDocumentUrl } from "@/lib/cloud-document-links";
 import type { FileItem } from "@/lib/types";
 
 interface FileViewerProps {
@@ -49,7 +51,11 @@ export function FileViewer({ file, showProgress, onMarkComplete, isCompleted, is
           <ExternalVideoPlayer url={file.external_url} title={file.name} />
         )}
         {file.type === "google_drive_document" && file.external_url && (
-          <GoogleDriveViewer url={file.external_url} title={file.name} />
+          isOneDriveDocumentUrl(file.external_url) ? (
+            <OneDriveViewer url={file.external_url} title={file.name} />
+          ) : (
+            <GoogleDriveViewer url={file.external_url} title={file.name} />
+          )
         )}
         {file.type === "external_link" && file.external_url && (
           <ExternalLinkViewer url={file.external_url} title={file.name} />
