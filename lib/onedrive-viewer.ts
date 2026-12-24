@@ -29,7 +29,9 @@ export function isSharePointHost(hostname: string): boolean {
 export function isSharePointViewerPath(pathname: string): boolean {
   const lower = pathname.toLowerCase()
   if (lower.includes("/embed.aspx")) return false
-  return /\/(onedrive|doc|wopiframe|guestaccess)\.aspx$/.test(lower) || /^\/:[a-z]:\//.test(lower)
+  return (
+    /\/(onedrive|doc|wopiframe|guestaccess|stream)\.aspx$/.test(lower) || /^\/:[a-z]:\//.test(lower)
+  )
 }
 
 export function collectOneDriveCookies(response: Response, cookies: Map<string, string>) {
@@ -122,10 +124,15 @@ export interface SharePointViewerConfig {
   callerStack: string
   farmId: string
   fileType: string
+  ctag: string
+  transformUrl: string | null
 }
 
 // The viewer page embeds the signed-in viewer configuration as JSON: the drive
 // item URL, a MediaTA access token, the MediaTA host and the input file type.
+// Classic onedrive.aspx pages expose those as `.mediaBaseUrl`, `.callerStack`
+// and `.fileType`; Stream pages (stream.aspx) instead carry them inside the
+// `.transformUrl` thumbnail request (origin, cs, inputFormat, farmid).
 export function parseSharePointViewerConfig(html: string): SharePointViewerConfig | null {
   const unescaped = html
     .replace(/\\u002f/gi, "/")
@@ -136,13 +143,36 @@ export function parseSharePointViewerConfig(html: string): SharePointViewerConfi
 
   const spItemUrl = pick(/\.spItemUrl"\s*:\s*"([^"]+)"/)
   const accessToken = pick(/\.driveAccessToken"\s*:\s*"([^"]+)"/)
-  const mediaBaseUrl = pick(/\.mediaBaseUrl"\s*:\s*"([^"]+)"/) ?? SHAREPOINT_DEFAULT_MEDIA_BASE
-  const callerStack = pick(/\.callerStack"\s*:\s*"([^"]+)"/) ?? "fFNQTw"
+  // The version tag is stored as \u0022c:{GUID},2\u0022 (literal quotes in the value).
+  const ctag = (pick(/\.ctag"\s*:\s*"([^"]+)"/) ?? "").replace(/\\u0022/gi, '"')
+  const transformUrlRaw = pick(/\.transformUrl"\s*:\s*"([^"]+)"/)
+
+  let transform: URL | null = null
+  if (transformUrlRaw) {
+    try {
+      transform = new URL(transformUrlRaw)
+    } catch {
+      transform = null
+    }
+  }
+
+  const mediaBaseUrl =
+    pick(/\.mediaBaseUrl"\s*:\s*"([^"]+)"/) ?? transform?.origin ?? SHAREPOINT_DEFAULT_MEDIA_BASE
+  const callerStack =
+    pick(/\.callerStack"\s*:\s*"([^"]+)"/) ?? transform?.searchParams.get("cs") ?? "fFNQTw"
   const farmId = unescaped.match(/farmid=(\d+)/)?.[1] ?? null
-  const fileType = (pick(/\.fileType"\s*:\s*"([^"]+)"/) ?? "").toLowerCase()
+  const fileType = (
+    pick(/\.fileType"\s*:\s*"([^"]+)"/) ??
+    transform?.searchParams.get("inputFormat") ??
+    ""
+  ).toLowerCase()
 
   if (!spItemUrl || !accessToken || !farmId || !fileType) return null
-  if (!/^access_token=[A-Za-z0-9._-]+$/.test(accessToken)) return null
+  // Classic onedrive.aspx pages embed `access_token=<token>`; Stream pages embed the bare token.
+  const tokenValue = accessToken.startsWith("access_token=")
+    ? accessToken.slice("access_token=".length)
+    : accessToken
+  if (!/^[A-Za-z0-9._-]+$/.test(tokenValue)) return null
 
   let item: URL
   try {
@@ -160,7 +190,16 @@ export function parseSharePointViewerConfig(html: string): SharePointViewerConfi
   }
   if (media.protocol !== "https:" || !media.hostname.toLowerCase().endsWith(".svc.ms")) return null
 
-  return { spItemUrl, accessToken, mediaBaseUrl: media.origin, callerStack, farmId, fileType }
+  return {
+    spItemUrl,
+    accessToken: `access_token=${tokenValue}`,
+    mediaBaseUrl: media.origin,
+    callerStack,
+    farmId,
+    fileType,
+    ctag,
+    transformUrl: transform ? transform.toString() : null,
+  }
 }
 
 const VIDEO_FILE_TYPES = new Set([
