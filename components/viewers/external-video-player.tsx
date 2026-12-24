@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ExternalLink, FileVideo } from "lucide-react";
+import type Hls from "hls.js";
 import { Button } from "@/components/ui/button";
 import { isOneDriveDocumentUrl } from "@/lib/cloud-document-links";
 
@@ -13,13 +14,78 @@ interface ExternalVideoPlayerProps {
 type PlaybackSource =
   | { kind: "iframe"; src: string }
   | { kind: "video"; src: string }
+  | { kind: "hls"; src: string }
   | { kind: "open"; href: string; message?: string };
 
 interface OneDriveVideoResponse {
   streamUrl?: string;
+  hlsUrl?: string;
   embedUrl?: string;
   openUrl?: string;
-  error?: string;
+  error?: string
+}
+
+const VIDEO_PLAYBACK_ERROR =
+  'The video could not be played. Make sure the file is shared with "Anyone with the link" and try again.';
+
+function HlsVideo({
+  src,
+  title,
+  onError,
+}: {
+  src: string;
+  title?: string;
+  onError: (message: string) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let player: Hls | null = null;
+    let cancelled = false;
+
+    import("hls.js")
+      .then(({ default: HlsPlayer }) => {
+        if (cancelled) return;
+        if (HlsPlayer.isSupported()) {
+          player = new HlsPlayer();
+          player.on(HlsPlayer.Events.ERROR, (_event, data) => {
+            if (data.fatal) onError(VIDEO_PLAYBACK_ERROR);
+          });
+          player.loadSource(src);
+          player.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = src;
+        } else {
+          onError("Your browser cannot play this video format.");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          onError("Could not prepare this OneDrive video for playback. Check your connection and try again.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      player?.destroy();
+    };
+  }, [src, onError]);
+
+  return (
+    <div className="relative w-full h-full bg-black overflow-hidden">
+      <video
+        ref={videoRef}
+        controls
+        playsInline
+        preload="metadata"
+        className="w-full h-full bg-black object-contain"
+        aria-label={title || "External video"}
+      />
+    </div>
+  );
 }
 
 function getGoogleDriveEmbedUrl(url: string): string | null {
@@ -73,6 +139,8 @@ export function ExternalVideoPlayer({ url, title }: ExternalVideoPlayerProps) {
 
         if (response.ok && payload?.streamUrl) {
           setSource({ kind: "video", src: payload.streamUrl });
+        } else if (response.ok && payload?.hlsUrl) {
+          setSource({ kind: "hls", src: payload.hlsUrl });
         } else if (response.ok && payload?.embedUrl) {
           setSource({ kind: "iframe", src: payload.embedUrl });
         } else if (payload?.openUrl) {
@@ -145,6 +213,10 @@ export function ExternalVideoPlayer({ url, title }: ExternalVideoPlayerProps) {
     );
   }
 
+  if (source.kind === "hls") {
+    return <HlsVideo src={source.src} title={title} onError={setError} />;
+  }
+
   if (source.kind === "video") {
     return (
       <div className="relative w-full h-full bg-black overflow-hidden">
@@ -155,11 +227,7 @@ export function ExternalVideoPlayer({ url, title }: ExternalVideoPlayerProps) {
           preload="metadata"
           className="w-full h-full bg-black object-contain"
           aria-label={title || "External video"}
-          onError={() =>
-            setError(
-              "The video could not be played. Make sure the file is shared with \"Anyone with the link\" and try again."
-            )
-          }
+          onError={() => setError(VIDEO_PLAYBACK_ERROR)}
         />
       </div>
     );

@@ -51,6 +51,52 @@ async function isVideoStreamReachable(url: string): Promise<boolean> {
   }
 }
 
+// Stream/SharePoint videos are served by MediaTA as an AES-128 HLS stream.
+// The player builds the manifest URL from the page's `.transformUrl`, keeping
+// its provider/docid/tempauth query and swapping the endpoint + player params.
+function buildSharePointHlsManifestUrl(config: SharePointViewerConfig): string | null {
+  if (!config.transformUrl) return null
+  let manifest: URL
+  try {
+    manifest = new URL(config.transformUrl)
+  } catch {
+    return null
+  }
+  manifest.pathname = "transform/videomanifest"
+  const params = manifest.searchParams
+  params.set("cTag", config.ctag)
+  params.set("action", "Access")
+  params.set("part", "index")
+  params.set("format", "hls-vnext")
+  params.set("altTranscode", "1")
+  params.set("useScf", "true")
+  params.set("pretranscode", "0")
+  params.set("transcodeahead", "0")
+  params.set("enableCdn", "1")
+  params.set("hybridPlayback", "false")
+  return manifest.toString()
+}
+
+async function isHlsManifestReachable(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(ONEDRIVE_REQUEST_TIMEOUT_MS),
+      headers: { Accept: "application/vnd.apple.mpegurl,*/*", "User-Agent": ONEDRIVE_USER_AGENT },
+    })
+    const contentType = (response.headers.get("content-type") || "").toLowerCase()
+    if (!response.ok || !contentType.includes("mpegurl")) {
+      response.body?.cancel().catch(() => {})
+      return false
+    }
+    const manifest = await response.text()
+    return manifest.includes("#EXTM3U")
+  } catch {
+    return false
+  }
+}
+
 function buildSharePointStreamCandidates(config: SharePointViewerConfig): string[] {
   const params = new URLSearchParams({
     provider: "spo",
@@ -67,9 +113,13 @@ function buildSharePointStreamCandidates(config: SharePointViewerConfig): string
   ]
 }
 
-async function resolveSharePointVideo(input: URL): Promise<
-  { streamUrl: string } | { embedUrl: string } | { openUrl: string; error: string }
-> {
+type ResolvedSharePointVideo =
+  | { hlsUrl: string }
+  | { streamUrl: string }
+  | { embedUrl: string }
+  | { openUrl: string; error: string }
+
+async function resolveSharePointVideo(input: URL): Promise<ResolvedSharePointVideo> {
   if (!isSharePointViewerPath(input.pathname)) {
     return {
       openUrl: input.toString(),
@@ -99,6 +149,11 @@ async function resolveSharePointVideo(input: URL): Promise<
       openUrl: input.toString(),
       error: "This OneDrive link does not point to a video file that can be played here.",
     }
+  }
+
+  const hlsManifestUrl = buildSharePointHlsManifestUrl(config)
+  if (hlsManifestUrl && (await isHlsManifestReachable(hlsManifestUrl))) {
+    return { hlsUrl: hlsManifestUrl }
   }
 
   for (const candidate of buildSharePointStreamCandidates(config)) {
@@ -132,9 +187,7 @@ async function isEmbedPageAvailable(embedUrl: string): Promise<boolean> {
   }
 }
 
-async function resolvePersonalOneDriveVideo(input: URL): Promise<
-  { streamUrl: string } | { embedUrl: string } | { openUrl: string; error: string }
-> {
+async function resolvePersonalOneDriveVideo(input: URL): Promise<ResolvedSharePointVideo> {
   const directEmbedUrl = getOneDriveEmbedUrl(input.toString())
   if (directEmbedUrl) {
     if (await isEmbedPageAvailable(directEmbedUrl)) {
@@ -226,7 +279,7 @@ export async function GET(request: NextRequest) {
     ? await resolveSharePointVideo(input)
     : await resolvePersonalOneDriveVideo(input)
 
-  if ("streamUrl" in result || "embedUrl" in result) {
+  if ("streamUrl" in result || "embedUrl" in result || "hlsUrl" in result) {
     return NextResponse.json(result)
   }
 
