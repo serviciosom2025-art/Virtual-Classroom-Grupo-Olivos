@@ -930,7 +930,7 @@ export default function TeacherContentPage() {
                     placeholder="Paste Google Drive or OneDrive sharing link"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Supports: Google Drive (PDFs, PowerPoints, Docs, Slides) and OneDrive/SharePoint (PDFs, PowerPoints)
+                    Supports: Google Drive (PDFs, PowerPoints, Docs, Slides) and OneDrive/SharePoint (PDFs, PowerPoints, opened in OneDrive in a new tab)
                   </p>
                 </Field>
                 <Field>
@@ -954,7 +954,7 @@ export default function TeacherContentPage() {
                     <li>1. Open your file in Google Drive or OneDrive</li>
                     <li>2. Click Share and set access to "Anyone with the link can view"</li>
                     <li>3. Click "Copy link" and paste it here</li>
-                    <li>4. OneDrive/SharePoint: if the link does not load, use Share → Embed and paste the embed link or iframe code</li>
+                    <li>4. OneDrive/SharePoint (work or school accounts): Microsoft does not allow previews inside other sites, so students get an &quot;Open in OneDrive&quot; button that shows the file in OneDrive&apos;s viewer in a new tab</li>
                   </ul>
                 </div>
               </div>

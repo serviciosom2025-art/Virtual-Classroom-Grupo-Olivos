@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, Maximize2, Minimize2 } from "lucide-react";
+import { ExternalLink, FileText, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getOneDriveEmbedUrl } from "@/lib/cloud-document-links";
 
@@ -13,6 +13,7 @@ interface OneDriveViewerProps {
 
 export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
   const [embedUrl, setEmbedUrl] = useState<string | null>(null);
+  const [openUrl, setOpenUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -21,6 +22,7 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
 
     async function resolveEmbedUrl() {
       setEmbedUrl(null);
+      setOpenUrl(null);
       setError(null);
 
       const direct = getOneDriveEmbedUrl(url);
@@ -36,9 +38,12 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
 
         if (response.ok && payload?.embedUrl) {
           setEmbedUrl(payload.embedUrl);
+        } else if (response.ok && payload?.openUrl) {
+          setOpenUrl(payload.openUrl);
         } else {
           setError(
-            "Could not prepare this OneDrive link for viewing. In OneDrive open Share → Embed and paste the embed link or iframe code, and make sure sharing is set to \"Anyone with the link\"."
+            payload?.error ||
+              "Could not prepare this OneDrive link for viewing. Make sure the file is shared with \"Anyone with the link\" and paste the link from Share → Copy link (not the Embed code)."
           );
         }
       } catch {
@@ -77,6 +82,29 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
           </div>
           <h3 className="text-lg font-medium text-slate-800 mb-2">Unable to Load Document</h3>
           <p className="text-sm text-slate-500">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (openUrl) {
+    return (
+      <div className="h-full flex items-center justify-center bg-slate-100 p-6">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <div className="w-16 h-16 mx-auto mb-4 bg-blue-50 rounded-full flex items-center justify-center">
+            <FileText className="w-8 h-8 text-blue-600" />
+          </div>
+          <h3 className="text-lg font-semibold text-slate-900 mb-2">View this document in OneDrive</h3>
+          <p className="text-sm text-slate-600 leading-relaxed mb-5">
+            Microsoft does not allow OneDrive and SharePoint documents to be previewed inside another site.
+            Open it in OneDrive&apos;s viewer in a new tab; the view-only permissions you set when sharing still apply.
+          </p>
+          <Button asChild className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white">
+            <a href={openUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Open in OneDrive
+            </a>
+          </Button>
         </div>
       </div>
     );

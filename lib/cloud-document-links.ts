@@ -51,8 +51,10 @@ export function isSupportedDocumentLink(url: string): boolean {
 }
 
 // Converts OneDrive links that already carry their file identifiers into an
-// iframe-friendly embed URL. Short 1drv.ms links and SharePoint share links need
-// the server-side resolver because the identifiers only appear after redirects.
+// iframe-friendly embed URL. Short 1drv.ms links need the server-side resolver
+// because the identifiers only appear after redirects. OneDrive for Business
+// (SharePoint) links never become embed URLs: Microsoft serves those pages with
+// X-Frame-Options: SAMEORIGIN, so they can only be opened in their own tab.
 export function getOneDriveEmbedUrl(originalUrl: string): string | null {
   const parsed = parseUrlSafe(originalUrl)
   if (!parsed) return null
@@ -76,13 +78,6 @@ export function getOneDriveEmbedUrl(originalUrl: string): string | null {
     if (cid) parts.push(`cid=${encodeURIComponent(cid)}`)
 
     return `https://onedrive.live.com/embed?${parts.join("&")}`
-  }
-
-  if (host.endsWith(".sharepoint.com")) {
-    if (pathname.includes("/_layouts/15/embed") || parsed.searchParams.get("action") === "embedview") {
-      return parsed.toString()
-    }
-    return null
   }
 
   return null
