@@ -1,5 +1,5 @@
 const GOOGLE_DRIVE_HOSTS = ["drive.google.com", "docs.google.com"]
-const ONEDRIVE_HOSTS = ["1drv.ms", "onedrive.live.com", "onedrive.com"]
+const ONEDRIVE_HOSTS = ["1drv.ms", "onedrive.live.com", "onedrive.com", "photos.onedrive.com"]
 
 function parseUrlSafe(value: string): URL | null {
   try {
