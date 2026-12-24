@@ -2,9 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { ExternalLink, FileText, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getOneDriveEmbedUrl } from "@/lib/cloud-document-links";
+import { getOneDriveEmbedUrl, isSharePointDocumentUrl } from "@/lib/cloud-document-links";
+
+const OneDriveDocumentViewer = dynamic(
+  () => import("./onedrive-document-viewer").then((mod) => mod.OneDriveDocumentViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full flex items-center justify-center bg-slate-900">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white/70"></div>
+      </div>
+    ),
+  }
+);
 
 interface OneDriveViewerProps {
   url: string;
@@ -13,6 +26,7 @@ interface OneDriveViewerProps {
 
 export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
   const [embedUrl, setEmbedUrl] = useState<string | null>(null);
+  const [documentUrl, setDocumentUrl] = useState<string | null>(null);
   const [openUrl, setOpenUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -22,6 +36,7 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
 
     async function resolveEmbedUrl() {
       setEmbedUrl(null);
+      setDocumentUrl(null);
       setOpenUrl(null);
       setError(null);
 
@@ -31,14 +46,18 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
         return;
       }
 
+      const endpoint = isSharePointDocumentUrl(url) ? "/api/onedrive/document" : "/api/onedrive/resolve";
+
       try {
-        const response = await fetch(`/api/onedrive/resolve?url=${encodeURIComponent(url)}`);
+        const response = await fetch(`${endpoint}?url=${encodeURIComponent(url)}`);
         const payload = await response.json().catch(() => null);
         if (cancelled) return;
 
-        if (response.ok && payload?.embedUrl) {
+        if (response.ok && payload?.documentUrl) {
+          setDocumentUrl(payload.documentUrl);
+        } else if (response.ok && payload?.embedUrl) {
           setEmbedUrl(payload.embedUrl);
-        } else if (response.ok && payload?.openUrl) {
+        } else if (payload?.openUrl) {
           setOpenUrl(payload.openUrl);
         } else {
           setError(
@@ -108,6 +127,10 @@ export function OneDriveViewer({ url, title }: OneDriveViewerProps) {
         </div>
       </div>
     );
+  }
+
+  if (documentUrl) {
+    return <OneDriveDocumentViewer url={documentUrl} title={title} />;
   }
 
   if (!embedUrl) {
