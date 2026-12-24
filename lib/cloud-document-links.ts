@@ -50,6 +50,14 @@ export function isSupportedDocumentLink(url: string): boolean {
   return isGoogleDriveDocumentUrl(url) || isOneDriveDocumentUrl(url)
 }
 
+// OneDrive for Business links live on the school/work tenant's SharePoint site.
+// They need server-side resolution to reach the tenant's own document viewer.
+export function isSharePointDocumentUrl(url: string): boolean {
+  const parsed = parseUrlSafe(url)
+  if (!parsed) return false
+  return normalizeHostname(parsed.hostname).endsWith(".sharepoint.com")
+}
+
 // Converts OneDrive links that already carry their file identifiers into an
 // iframe-friendly embed URL. Short 1drv.ms links need the server-side resolver
 // because the identifiers only appear after redirects. OneDrive for Business
