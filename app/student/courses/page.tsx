@@ -215,7 +215,7 @@ export default function StudentCoursesPage() {
       )}
 
       {/* Main Content - File Viewer */}
-      <Card className="flex-1 bg-white shadow-sm overflow-hidden flex flex-col">
+      <Card className="flex-1 min-w-0 bg-white shadow-sm overflow-hidden flex flex-col">
         {selectedFile && (
           <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
             <span className="font-medium text-sm truncate">{selectedFile.name}</span>

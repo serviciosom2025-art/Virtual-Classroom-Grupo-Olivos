@@ -55,7 +55,7 @@ export function ExternalLinkViewer({ url, title }: ExternalLinkViewerProps) {
             : "relative z-10 flex items-center justify-between gap-3 border-b bg-white px-4 py-3 shadow-sm"
         }
       >
-        <p className="truncate text-sm font-medium">{isExpanded ? title : url}</p>
+        <p className="min-w-0 truncate text-sm font-medium">{isExpanded ? title : url}</p>
         <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"

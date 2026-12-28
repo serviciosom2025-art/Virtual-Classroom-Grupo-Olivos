@@ -128,7 +128,7 @@ function LearnContent() {
       </Card>
 
       {/* Main Content - File Viewer */}
-      <Card className="flex-1 bg-white shadow-sm overflow-hidden">
+      <Card className="flex-1 min-w-0 bg-white shadow-sm overflow-hidden">
         <CardContent className="h-full p-0">
           {selectedFile ? (
             <FileViewer
