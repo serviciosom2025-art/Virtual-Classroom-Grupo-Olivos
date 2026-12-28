@@ -59,7 +59,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
         isExamLocked={examLock.isExamInProgress}
         examTitle={examLock.examTitle}
       />
-      <div className={`flex-1 flex flex-col transition-all duration-300 ${sidebarCollapsed ? "ml-16" : "ml-64"}`}>
+      <div className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${sidebarCollapsed ? "ml-16" : "ml-64"}`}>
         <Navbar />
         <main className="flex-1 p-6 overflow-auto">
           {children}
