@@ -6,6 +6,7 @@ import { ArrowUpDown, ChevronRight, Folder, FolderOpen, FileVideo, FileText, Pre
 import { Button } from "@/components/ui/button";
 import type { Folder as FolderType, FileItem } from "@/lib/types";
 import { sortFolders } from "@/lib/folder-sort";
+import { getOneDriveFileKind } from "@/lib/cloud-document-links";
 
 interface FolderTreeProps {
   folders: FolderType[];
@@ -69,6 +70,13 @@ export function FolderTree({
     
     // Handle Google Drive documents - detect Video vs PPT vs PDF
     if (type === "google_drive_document") {
+      const oneDriveKind = getOneDriveFileKind(url);
+      if (oneDriveKind === "powerpoint") {
+        return <Presentation className="w-4 h-4 text-orange-500" />;
+      }
+      if (oneDriveKind === "pdf") {
+        return <FileText className="w-4 h-4 text-red-500" />;
+      }
       // Check if it's a video link (YouTube, Vimeo, or video file)
       const isVideo = url.includes("youtube.com") || 
                       url.includes("youtu.be") || 

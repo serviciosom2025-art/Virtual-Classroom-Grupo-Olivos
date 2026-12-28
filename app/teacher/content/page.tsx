@@ -16,7 +16,7 @@ import { TeacherPermissionsDialog } from "@/components/folders/teacher-permissio
 import { FileOrderManager } from "@/components/folders/file-order-manager"
 import { FolderOrderManager } from "@/components/folders/folder-order-manager"
 import { sortFolders } from "@/lib/folder-sort"
-import { isSupportedDocumentLink, normalizeDocumentLinkInput } from "@/lib/cloud-document-links"
+import { getOneDriveFileKind, isSupportedDocumentLink, normalizeDocumentLinkInput } from "@/lib/cloud-document-links"
 import type { Folder as FolderType, FileItem } from "@/lib/types"
 
 interface FolderWithChildren extends FolderType {
@@ -575,6 +575,13 @@ export default function TeacherContentPage() {
     
     // Handle Google Drive documents - detect Video vs PPT vs PDF
     if (type === "google_drive_document") {
+      const oneDriveKind = getOneDriveFileKind(url);
+      if (oneDriveKind === "powerpoint") {
+        return <Presentation className="h-4 w-4 text-orange-500" />;
+      }
+      if (oneDriveKind === "pdf") {
+        return <FileText className="h-4 w-4 text-red-500" />;
+      }
       // Check if it's a video link (YouTube, Vimeo, or video file)
       const isVideo = url.includes("youtube.com") || 
                       url.includes("youtu.be") || 

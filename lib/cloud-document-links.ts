@@ -50,6 +50,41 @@ export function isSupportedDocumentLink(url: string): boolean {
   return isGoogleDriveDocumentUrl(url) || isOneDriveDocumentUrl(url)
 }
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+// SharePoint/OneDrive share links put the file kind in the path (`/:b:/` and
+// `1drv.ms/b/` for PDFs, `/:p:/` and `1drv.ms/p/` for PowerPoint), while direct
+// file links end with the extension. File lists use this to pick the right icon.
+export function getOneDriveFileKind(url: string): "pdf" | "powerpoint" | null {
+  if (!isOneDriveDocumentUrl(url)) return null
+
+  const parsed = parseUrlSafe(url)
+  if (!parsed) return null
+
+  const host = normalizeHostname(parsed.hostname)
+  const pathname = safeDecode(parsed.pathname).toLowerCase()
+  const decodedUrl = safeDecode(parsed.toString()).toLowerCase()
+
+  if (host === "1drv.ms") {
+    if (pathname.startsWith("/b/")) return "pdf"
+    if (pathname.startsWith("/p/")) return "powerpoint"
+  }
+
+  if (/\/:b:\//.test(pathname)) return "pdf"
+  if (/\/:p:\//.test(pathname)) return "powerpoint"
+
+  if (/\.pptx?(?:$|[?#&/])/.test(decodedUrl)) return "powerpoint"
+  if (/\.pdf(?:$|[?#&/])/.test(decodedUrl)) return "pdf"
+
+  return null
+}
+
 // OneDrive for Business links live on the school/work tenant's SharePoint site.
 // They need server-side resolution to reach the tenant's own document viewer.
 export function isSharePointDocumentUrl(url: string): boolean {
