@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { GripVertical, FileText, Video, Presentation, PlayCircle, Lock, Unlock } from "lucide-react";
 import type { FileItem, Folder } from "@/lib/types";
+import { getOneDriveFileKind } from "@/lib/cloud-document-links";
 
 interface FileOrderManagerProps {
   open: boolean;
@@ -55,6 +56,13 @@ export function FileOrderManager({
     
     // Handle Google Drive documents - detect PPT vs PDF
     if (type === "google_drive_document") {
+      const oneDriveKind = getOneDriveFileKind(url);
+      if (oneDriveKind === "powerpoint") {
+        return <Presentation className="h-4 w-4 text-orange-500" />;
+      }
+      if (oneDriveKind === "pdf") {
+        return <FileText className="h-4 w-4 text-red-500" />;
+      }
       const isPPT = url.includes("/presentation/") || 
                     url.includes("docs.google.com/presentation") ||
                     name.endsWith(".pptx") || 

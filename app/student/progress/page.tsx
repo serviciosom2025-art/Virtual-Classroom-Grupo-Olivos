@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CheckCircle2, Clock, BookOpen, FileText, Video, Presentation, Award, PlayCircle } from "lucide-react"
 import type { StudentProgress, ExamResult, File, Folder } from "@/lib/types"
+import { getOneDriveFileKind } from "@/lib/cloud-document-links"
 
 interface ProgressWithDetails extends StudentProgress {
   file?: File
@@ -83,6 +84,13 @@ export default function StudentProgressPage() {
     
     // Handle Google Drive documents - detect PPT vs PDF
     if (type === "google_drive_document") {
+      const oneDriveKind = getOneDriveFileKind(url)
+      if (oneDriveKind === "powerpoint") {
+        return <Presentation className="h-4 w-4 text-orange-500" />
+      }
+      if (oneDriveKind === "pdf") {
+        return <FileText className="h-4 w-4 text-red-500" />
+      }
       const isPPT = url.includes("/presentation/") || 
                     url.includes("docs.google.com/presentation") ||
                     name.endsWith(".pptx") || 
